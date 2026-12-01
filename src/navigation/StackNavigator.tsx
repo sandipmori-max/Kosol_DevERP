@@ -22,7 +22,12 @@ import LocationTrackScreen from "../screens/dashboard/tabs/home/LocationTrack";
 import FaceCameraScreen from "../screens/dashboard/attendance/components/FaceCameraScreen";
 import PrivacyPolicyScreen from "../screens/dashboard/privacy/PrivacyPolicyScreen";
 // import TextScannerScreen from "../screens/dashboard/page/components/TextScannerScreen";
-
+import LoginScreen from "../abha/screens/Login/LoginScreen";
+import OtpVerificationScreen from "../abha/screens/Login/OtpVerificationScreen";
+import DetailsScreen from "../abha/screens/DetailsScreen";
+import LinkCareContextScreen from "../abha/screens/LinkCareContext/LinkCareContextScreen";
+import BridgeServices from "../abha/screens/BridgeServices/BridgeServices";
+import ConsentFormScreen from "../abha/screens/ConsentForm/ConsentFormScreen";
 const Stack = createStackNavigator<any>();
 
 const StackNavigator = () => {
@@ -132,6 +137,52 @@ const StackNavigator = () => {
         component={DrawerNavigator}
         options={smoothTransition}
       />
+       <Stack.Screen
+        name="RegistrationAbha"
+        options={{
+          headerShown: false
+        }}
+        component={LoginScreen}
+      />
+      <Stack.Screen
+        options={{
+          headerShown: false
+        }}
+        name="OtpVerification"
+        component={OtpVerificationScreen}
+      />
+
+      <Stack.Screen
+        options={{
+          headerShown: false
+        }}
+        name="Details"
+        component={DetailsScreen}
+      />
+      <Stack.Screen
+        options={{
+          headerShown: false
+        }}
+        name="ConsentForm"
+        component={ConsentFormScreen}
+      />
+      <Stack.Screen
+        options={{
+          headerShown: false
+        }}
+        name="BridgeServices"
+        component={BridgeServices}
+      />
+
+
+      <Stack.Screen
+        options={{
+          headerShown: false
+        }}
+        name="LinkCareContext"
+        component={LinkCareContextScreen}
+      />
+
       <Stack.Screen
         options={screenOptions}
         name="Settings"

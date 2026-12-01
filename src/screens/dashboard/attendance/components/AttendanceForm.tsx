@@ -441,8 +441,7 @@ const AttendanceForm = ({ setBlockAction, resData, isFromDashboard }: any) => {
     // ============================================================
     const enabled = await DeviceInfo.isLocationEnabled();
 
-    console.log("📍 Location Service Enabled:", enabled);
-
+ 
     // ❌ LOCATION OFF
     // Camera must NOT open
     if (!enabled) {

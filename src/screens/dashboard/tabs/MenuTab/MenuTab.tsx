@@ -52,6 +52,7 @@ import TranslatedText from "../home/TranslatedText";
 import { styles } from "./style";
 import { formatDateForAPI } from "../../../../utils/helpers";
 import DeviceInfo from "react-native-device-info";
+import AuthModal from "../../../../abha/AuthModal/AuthModal";
 const accentColors = [
   "#dbe0f5ff",
   "#c8f3edff",
@@ -181,6 +182,47 @@ const MenuTab = ({
       "white",
     );
   };
+
+
+      const [bottomSheetType, setBottomSheetType] = useState('');
+    const [showInfoModal, setShowInfoModal] = useState(false);
+     const [tapLoader, setTapLoader] = useState(false);
+   
+    const [showLoginSheet, setShowLoginSheet] = useState(false);
+    const [confirmation, setConfirmation] = useState<any>()
+    const [selected, setSelected] = useState<"yes" | "no" | null>(null);
+  
+    const sheetProgress = useRef(
+      new Animated.Value(0),
+    ).current;
+  
+    const [selectedLoginType, setSelectedLoginType] = useState();
+    const sheetTranslateY =
+      sheetProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [400, 0],
+      });
+  
+    const openSheet = () => {
+      setSelectedLoginType("")
+      setShowLoginSheet(true);
+      sheetProgress.setValue(0);
+  
+      Animated.timing(sheetProgress, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+    };
+   
+    const closeSheet = () => {
+      setShowLoginSheet(false);
+      setConfirmation(false)
+      setSelected(null)
+      setTapLoader(false)
+    };
+
+
 
   // Search effect
   useEffect(() => {
@@ -709,6 +751,9 @@ const MenuTab = ({
                 return;
               }
               if (parsedConfig?.newentry === 1 || parsedConfig?.newentry === "1") {
+                 if (parsedConfig?.title.includes('ABHA Patient Master')) {
+                  openSheet();
+                } else {
                 navigation.navigate("Page", {
                   item,
                   title: item?.name,
@@ -717,7 +762,8 @@ const MenuTab = ({
                   pageTitle: item?.name,
                   isFromBusinessCard: false,
                   isFromProfile: false,
-                });
+                }); 
+              }
               }else {
                 showToast('New entry page not config...', ERP_COLOR_CODE.ERP_ERROR, 'white')
               }
@@ -920,6 +966,25 @@ const MenuTab = ({
         </>
       )}
 
+
+{showLoginSheet && (
+        <AuthModal
+          selectedLoginType={selectedLoginType}
+          setSelectedLoginType={setSelectedLoginType}
+          showLoginSheet={showLoginSheet}
+          setShowLoginSheet={setShowLoginSheet}
+          confirmation={confirmation}
+          setConfirmation={setConfirmation}
+          selected={selected}
+          bottomSheetType={bottomSheetType}
+          setBottomSheetType={setBottomSheetType}
+          setShowInfoModal={setShowInfoModal}
+          setSelected={setSelected}
+          closeSheet={closeSheet}
+          sheetTranslateY={sheetTranslateY}
+        />
+      )}
+      
       <Toast
         visible={toast.visible}
         message={toast.message}

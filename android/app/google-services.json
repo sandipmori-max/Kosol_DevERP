@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "944238529141",
-    "project_id": "deverp-main",
-    "storage_bucket": "deverp-main.firebasestorage.app"
+    "project_number": "726149498078",
+    "project_id": "kosol-energie",
+    "storage_bucket": "kosol-energie.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:944238529141:android:12a6f618e39c784910463c",
+        "mobilesdk_app_id": "1:726149498078:android:3a02a44cb8dab3dceeae4f",
         "android_client_info": {
-          "package_name": "com.deverp"
+          "package_name": "com.kosol"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyBGDItQguYZy-Cz4iEvLahkZPrhqQimsok"
+          "current_key": "AIzaSyD-4zzFCme7BkHA8Hakn4tHcWv_pwEi4t4"
         }
       ],
       "services": {

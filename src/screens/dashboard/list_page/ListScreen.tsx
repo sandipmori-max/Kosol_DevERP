@@ -60,6 +60,7 @@ import TableView from "./components/TableView";
 import GroupFilterModal from "./components/GroupFilterModal";
 import SortingFilterModal from "./components/SortingFilterModal";
 import DeviceInfo from "react-native-device-info";
+import AuthModal from "../../../abha/AuthModal/AuthModal";
 
 
 const isIpad =
@@ -190,19 +191,43 @@ const ListScreen = () => {
   const [sortingVisible, setSortingVisible] = useState(false);
   const [sortingKey, setSortingKey] = useState("");
 
+
+    const [bottomSheetType, setBottomSheetType] = useState('');
+  const [showInfoModal, setShowInfoModal] = useState(false);
+ 
+  const [showLoginSheet, setShowLoginSheet] = useState(false);
+  const [confirmation, setConfirmation] = useState<any>()
+  const [selected, setSelected] = useState<"yes" | "no" | null>(null);
+
   const sheetProgress = useRef(
     new Animated.Value(0),
   ).current;
 
+  const [selectedLoginType, setSelectedLoginType] = useState();
+  const sheetTranslateY =
+    sheetProgress.interpolate({
+      inputRange: [0, 1],
+      outputRange: [400, 0],
+    });
+
   const openSheet = () => {
+    setSelectedLoginType("")
+    setShowLoginSheet(true);
     sheetProgress.setValue(0);
+
     Animated.timing(sheetProgress, {
       toValue: 1,
       duration: 300,
       useNativeDriver: true,
     }).start();
   };
-
+ 
+  const closeSheet = () => {
+    setShowLoginSheet(false);
+    setConfirmation(false)
+    setSelected(null)
+    setTapLoader(false)
+  };
   const availableKeys = Object.keys(
     filteredData?.[0] || {},
   ).filter(
@@ -1839,7 +1864,7 @@ const ListScreen = () => {
               onPressOut={onPressOut}
               onPress={() => {
                 setTapLoader(true);
-                if (parsedConfig?.title.includes('ABHA')) {
+                if (parsedConfig?.title.includes('ABHA Patient Master')) {
                   openSheet();
                 } else {
                   handleItemPressed({}, pageParamsName, pageTitle);
@@ -1943,7 +1968,23 @@ const ListScreen = () => {
           }}
         />
       }
-
+      {showLoginSheet && (
+        <AuthModal
+          selectedLoginType={selectedLoginType}
+          setSelectedLoginType={setSelectedLoginType}
+          showLoginSheet={showLoginSheet}
+          setShowLoginSheet={setShowLoginSheet}
+          confirmation={confirmation}
+          setConfirmation={setConfirmation}
+          selected={selected}
+          bottomSheetType={bottomSheetType}
+          setBottomSheetType={setBottomSheetType}
+          setShowInfoModal={setShowInfoModal}
+          setSelected={setSelected}
+          closeSheet={closeSheet}
+          sheetTranslateY={sheetTranslateY}
+        />
+      )}
       {
         sortingVisible && <SortingFilterModal
           visible={sortingVisible}

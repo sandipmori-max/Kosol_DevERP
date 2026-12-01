@@ -1230,8 +1230,7 @@ const HomeScreen = ({ setHideTab, hideTab }: any) => {
         return;
       }
       let diff = now.getTime() - inTimeDate.getTime();
-      console.log("diffdiffdiffdiffdiffdiff", inTimeDate)
-      if (now >= breakEnd) {
+       if (now >= breakEnd) {
         diff -= 60 * 60 * 1000;
       }
       if (diff <= 0) {

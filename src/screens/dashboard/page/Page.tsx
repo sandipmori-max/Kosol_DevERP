@@ -72,6 +72,7 @@ import TranslatedText from "../tabs/home/TranslatedText";
 import { setReloadApp } from "../../../store/slices/reloadApp/reloadAppSlice";
 import { updateAppMenuList } from "../../../store/slices/auth/authSlice";
 import DocScan from "./components/DocScan";
+import DevBusinessCardView from "./components/DevERPCardReader";
 
 type PageRouteParams = { PageScreen: { item: any } };
 
@@ -357,6 +358,7 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
     return errorMessages?.length === 0;
   }, [controls, formValues]);
 
+  console.log("formValuesformValuesformValues", formValues)
   const handleSave = async () => {
     try {
       setTapLoader(true);
@@ -588,6 +590,21 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
       ),
       headerRight: () => (
         <>
+        {
+          user?.company_code.toLocaleLowerCase() === 'deverp' &&  <ERPIcon
+              name="refresh"
+              isLoading={actionLoader}
+              onPress={() => {
+                setControls([]);
+                setFormValues(null);
+                setButtonSave(true);
+                setActionLoader(true);
+                fetchPageData();
+                setErrors({});
+                setErrorsList([]);
+              }}
+            />
+        }
           {!error && !isFromNew && (
             <ERPIcon
               name="refresh"
@@ -755,7 +772,7 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
       isFromChild: boolean;
     }) => {
       const setValue = (val, source) => {
- 
+
         if (myScript && source && source === "isFromDropdown") {
           const raw = myScript.find((obj) =>
             obj.rules?.some(
@@ -937,7 +954,7 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
       let content = null;
 
       // 
-     
+
       //BoolInput
       if (item?.ctltype === "BOOL") {
         const rawVal = formValues[item?.field] ?? item?.text;
@@ -952,7 +969,7 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
             }}
           />
         );
-      } 
+      }
       else if (item?.ctltype === "IMAGE" && item?.field?.startsWith("doc_scan_")) {
         content = (
           <DocScan
@@ -971,16 +988,16 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
         );
       }
 
-      
-      else if (item?.ctltype === "IMAGE" && item?.field?.startsWith("invoice_reader_")){
+
+      else if (item?.ctltype === "IMAGE" && item?.field?.startsWith("invoice_reader_")) {
         content = <BusinessCardView
-                baseLink={baseLink}
-                infoData={infoData}
-                setValue={setValue}
-                controls={controls}
-                item={item}
-                isFromInvoiceReader={true}
-              />
+          baseLink={baseLink}
+          infoData={infoData}
+          setValue={setValue}
+          controls={controls}
+          item={item}
+          isFromInvoiceReader={true}
+        />
       }
       //----PENDING----CustomMultiPicker
       else if (item?.field === "---") {
@@ -1060,7 +1077,7 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
         );
       }
 
-        else if ( item?.field?.startsWith("qr_scan")) {
+      else if (item?.field?.startsWith("qr_scan")) {
         content = <ScanScreen errors={errors} isFromChild={isFromChild} item={item} onValueChange={setValue} />;
       }
       //BarCodeScan
@@ -1079,14 +1096,30 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
         content = (
           <>
             {isFromBusinessCard ? (
-              <BusinessCardView
-                baseLink={baseLink}
-                infoData={infoData}
-                setValue={setValue}
-                controls={controls}
-                item={item}
-                isFromInvoiceReader={false}
-              />
+              <>
+                {
+                  user?.company_code.toLocaleLowerCase() === 'deverp' ? <>
+                    <DevBusinessCardView
+                      baseLink={baseLink}
+                      infoData={infoData}
+                      setValue={setValue}
+                      controls={controls}
+                      item={item}
+                      setFormValues={setFormValues}
+                      isFromInvoiceReader={true}
+                    /> </> :
+                    <BusinessCardView
+                      baseLink={baseLink}
+                      infoData={infoData}
+                      setValue={setValue}
+                      controls={controls}
+                      item={item}
+                      setFormValues={setFormValues}
+                      isFromInvoiceReader={false}
+                    />
+                }
+              </>
+
             ) : (
               <Media
                 isValidate={isValidate}
@@ -1199,7 +1232,7 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
         );
       }
 
-       
+
       //content
       return (
         <>

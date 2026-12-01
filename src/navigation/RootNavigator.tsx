@@ -129,8 +129,7 @@ const RootNavigator = () => {
 
     const enabled = await DeviceInfo.isLocationEnabled();
 
-    console.log("Location Service Enabled:", enabled);
-    // GPS OFF → show modal once & stop features
+     // GPS OFF → show modal once & stop features
     if (!enabled && !gpsModalShownRef.current) {
       setAlertConfig({
         title: t("test3"),

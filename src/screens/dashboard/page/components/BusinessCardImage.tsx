@@ -1,4 +1,4 @@
-import React, { useState, useEffect, use, useRef } from "react";
+import React, { useState, useEffect, use } from "react";
 import {
   View,
   Text,
@@ -12,9 +12,7 @@ import {
   TouchableWithoutFeedback,
   Alert,
   useWindowDimensions,
-  NativeModules,
-  Animated,
-  PanResponder
+  NativeModules
 } from "react-native";
 import { launchImageLibrary } from "react-native-image-picker";
 import TextRecognition from "@react-native-ml-kit/text-recognition";
@@ -32,10 +30,6 @@ import RNFS from "react-native-fs";
 import ImageResizer from "@bam.tech/react-native-image-resizer";
 import { useNavigation } from "@react-navigation/native";
 import { downloadAndShare } from "../../../../utils/helpers";
-import InvoiceForm from "./InvoiceForm";
-import DynamicJsonView from "./DynamicJsonView";
-import { useAppSelector } from "../../../../store/hooks";
-import DeviceInfo from "react-native-device-info";
 
 
 const { DocumentScanner } = NativeModules;
@@ -63,75 +57,17 @@ const BusinessCardView = ({
   item,
   baseLink,
   infoData,
-  isFromInvoiceReader = false
 }: any) => {
 
-  console.log("isFromInvoiceReaderisFromInvoiceReaderisFromInvoiceReaderisFromInvoiceReader", isFromInvoiceReader)
   const navigation = useNavigation();
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [base64, setBase64] = useState(false);
+  const [base64, setBase64] = useState("");
   const [cacheBuster, setCacheBuster] = useState(Date.now());
   const [showPicker, setShowPicker] = useState(false);
   const { t } = useTranslations();
   const { height, width } = useWindowDimensions();
-  const [scanLoader, setScanLoader] = useState(false)
-  const [modalVisible, setModalVisible] = useState(false);
-  const [loadingLarge, setLoadingLarge] = useState(false);
-  const isIpad =
-    (Platform.OS === "ios" && Platform.isPad) || DeviceInfo.isTablet() || Platform.isTV;
-
-  const scale = useRef(new Animated.Value(1)).current;
-  const translateX = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(0)).current;
-  const lastScale = useRef(1);
-  const lastTranslate = useRef({ x: 0, y: 0 });
   const isLandscape = width > height;
-  const theme = useAppSelector((state) => state?.theme.mode);
-  const [invoiceData, setInvoiceData] =
-    useState<any>(null);
-
-
-  // -------------------- PanResponder & Zoom --------------------
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderMove: (evt, gesture) => {
-        if (gesture.numberActiveTouches === 1) {
-          translateX.setValue(lastTranslate.current.x + gesture.dx);
-          translateY.setValue(lastTranslate.current.y + gesture.dy);
-        } else if (gesture.numberActiveTouches === 2) {
-          const touches = evt.nativeEvent.touches;
-          const dx = touches[0].pageX - touches[1].pageX;
-          const dy = touches[0].pageY - touches[1].pageY;
-          const distance = Math.sqrt(dx * dx + dy * dy);
-          if (!lastScale.currentDistance) lastScale.currentDistance = distance;
-          const scaleFactor = distance / lastScale.currentDistance;
-          scale.setValue(
-            Math.max(1, Math.min(3, lastScale.current * scaleFactor)),
-          );
-        }
-      },
-      onPanResponderRelease: (_, gesture) => {
-        lastTranslate.current.x += gesture.dx;
-        lastTranslate.current.y += gesture.dy;
-        lastScale.current = scale.__getValue();
-        lastScale.currentDistance = undefined;
-      },
-    }),
-  ).current;
-
-  const zoomIn = () => {
-    scale.setValue(Math.min(3, scale.__getValue() + 0.2));
-    lastScale.current = scale.__getValue();
-  };
-
-  const zoomOut = () => {
-    scale.setValue(Math.max(1, scale.__getValue() - 0.2));
-    lastScale.current = scale.__getValue();
-  };
-  // -------------------- JSX --------------------
 
   const getImageUri = (type: "small" | "large") => {
     const base =
@@ -220,11 +156,10 @@ const BusinessCardView = ({
 
     setTimeout(async () => {
       navigation.navigate("FaceCameraScreen", {
-        onCapture: async (photoPath) => {
+        onCapture: async (photoPath: string) => {
           setTimeout(async () => {
             try {
               console.log("========== CAMERA START ==========");
-
 
               if (!photoPath) {
                 console.log("Photo Path Missing");
@@ -238,7 +173,6 @@ const BusinessCardView = ({
 
               console.log("Original Photo:", originalUri);
 
-              let finalUri = originalUri;
               let finalBase64 = "";
 
               // ⚡ STEP 1: COMPRESS IMAGE
@@ -285,13 +219,11 @@ const BusinessCardView = ({
                 "MB",
               );
 
-              finalUri = resizedImage.uri;
-
               setCacheBuster(Date.now());
               setBase64(
                 `${item?.field}.jpeg;data:image/jpeg;base64,${finalBase64}`
               );
-              setImageUri(finalUri);
+              setImageUri(originalUri);
               // setImageExists(true);
               // setImageUri(finalUri);
               // setCacheBuster(Date.now());
@@ -321,6 +253,7 @@ const BusinessCardView = ({
         isFromDashboard: false,
         isBackActive: true,
         isFromAttendance: false,
+        isBusinessCardCapture: true,
       });
 
     }, 400);
@@ -368,15 +301,30 @@ const BusinessCardView = ({
       setLoading(true);
       try {
         const result = await TextRecognition.recognize(imageUri);
-        const joined = result.blocks.map((b) => b.text).join("\n");
-        const parsed = parseCard(joined);
-        setValue(parsed);
-      } catch (err) {
+        const recognizedText =
+          result.text?.trim() ||
+          result.blocks.map((block) => block.text).join("\n");
+
+        if (!recognizedText.trim()) {
+          Alert.alert(
+            "No text found",
+            "Could not read text from this image. Try capturing the card again in good lighting.",
+          );
+          return;
+        }
+
+        parseCard(recognizedText);
+      } catch (error) {
+        console.error("Business card OCR failed:", error);
+        Alert.alert(
+          "OCR failed",
+          "Could not read text from this image. Please try again.",
+        );
       } finally {
         setLoading(false);
       }
     })();
-  }, [imageUri]);
+  }, [imageUri, base64]);
 
   const parseCard = (text: string): any => {
     // Normalize text
@@ -575,113 +523,8 @@ const BusinessCardView = ({
     return result;
   };
 
-
-  const REDUCTO_URL = "https://platform.reducto.ai";
-
-  // Keep the API key on your backend in production.
-  const REDUCTO_API_KEY = "2c702e638c21fb71f6a05378d82114f8e433903caf91babc8856edc0fe1c4a439799522923cb9f78eaa1afff9447450f";
-
-  const uploadReductoFile = async (fileUri: string) => {
-    const cleanUri = fileUri.split("?")[0];
-    const extension = cleanUri.split(".").pop()?.toLowerCase();
-
-    const isPdf = extension === "pdf";
-    const mimeType = isPdf ? "application/pdf" : "image/jpeg";
-    const fileName = `invoice-${Date.now()}.${isPdf ? "pdf" : "jpg"}`;
-
-    const formData = new FormData();
-
-    formData.append("file", {
-      uri: fileUri,
-      type: mimeType,
-      name: fileName,
-    } as any);
-
-    const response = await fetch(`${REDUCTO_URL}/upload`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${REDUCTO_API_KEY}`,
-        Accept: "application/json",
-      },
-      body: formData,
-    });
-
-    const text = await response.text();
-
-    console.log("REDUCTO UPLOAD STATUS:", response.status);
-    console.log("REDUCTO UPLOAD RESPONSE:", text);
-
-    if (!response.ok) {
-      throw new Error(`Reducto upload error ${response.status}: ${text}`);
-    }
-
-    const data = JSON.parse(text);
-
-    if (!data.file_id) {
-      throw new Error("Reducto upload response does not contain file_id");
-    }
-
-    return data.file_id as string;
-  };
-
-  const extractReductoInvoice = async (fileId: string) => {
-    const response = await fetch(`${REDUCTO_URL}/extract`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${REDUCTO_API_KEY}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        input: fileId,
-        instructions: {
-          schema: {
-            type: "object",
-          },
-        },
-        settings: {
-          include_images: true,
-          optimize_for_latency: true,
-          citations: {
-            enabled: true,
-            numerical_confidence: false,
-          },
-        },
-      }),
-    });
-
-    const text = await response.text();
-
-    console.log("REDUCTO EXTRACT STATUS:", response.status);
-    console.log("REDUCTO EXTRACT RESPONSE:", text);
-
-    if (!response.ok) {
-      throw new Error(`Reducto extract error ${response.status}: ${text}`);
-    }
-
-    return JSON.parse(text);
-  };
-
-  const processReductoInvoice = async (fileUri: string) => {
-    console.log("========== REDUCTO INVOICE START ==========");
-
-    // Step 1: Upload PDF/image
-    const fileId = await uploadReductoFile(fileUri);
-
-    console.log("REDUCTO FILE ID:", fileId);
-
-    // Step 2: Extract invoice data
-    const result = await extractReductoInvoice(fileId);
-
-    console.log("REDUCTO INVOICE RESULT:", JSON.stringify(result, null, 2));
-
-    return result;
-  };
-
   const handleScan = async () => {
     try {
-      setScanLoader(true);
-
       const result = await launchScannerAsync({
         quality: 0.8,
         includeExif: true,
@@ -704,128 +547,80 @@ const BusinessCardView = ({
           base64: img.base64 || null,
         }));
 
+
         setCacheBuster(Date.now());
-
-        if (isFromInvoiceReader) {
-          console.log("REDUCTO INVOICE SCAN START");
-
-          // Upload the scanned image and extract invoice data.
-          const invoiceData = await processReductoInvoice(
+        if (Platform.OS === 'android') {
+          const base64Data = await RNFS.readFile(
             processed[0].uri,
+            "base64",
           );
           setCacheBuster(Date.now());
-          setImageUri(processed[0].uri)
-          console.log(
-            "FINAL REDUCTO INVOICE DATA:",
-            JSON.stringify(invoiceData, null, 2),
+          setBase64(
+            `${item?.field}.jpeg; data:image/jpeg;base64,${base64Data}`
           );
-
-          setInvoiceData(invoiceData);
         } else {
-          // Existing image/base64 flow — unchanged.
-          if (Platform.OS === "android") {
-            const base64Data = await RNFS.readFile(
-              processed[0].uri,
-              "base64",
-            );
-
-            setCacheBuster(Date.now());
-
-            setBase64(
-              `${item?.field}.jpeg; data:image/jpeg;base64,${base64Data}`,
-            );
-          } else {
-            setCacheBuster(Date.now());
-
-            setBase64(
-              `${item?.field}.jpeg; data:image/jpeg;base64,${processed[0]?.base64}`,
-            );
-          }
-
-          setImageUri(processed[0]?.uri);
+          setCacheBuster(Date.now());
+          setBase64(
+            `${item?.field}.jpeg; data:image/jpeg;base64,${processed[0]?.base64}`,
+          );
         }
+
+        setImageUri(processed[0]?.uri);
+      } else {
       }
     } catch (error: any) {
-      console.error("INVOICE SCAN ERROR:", error);
-
-      Alert.alert(
-        "Error",
-        error?.message || "Something went wrong",
-      );
+      Alert.alert("Error", error.message || "Something went wrong");
     } finally {
-      setScanLoader(false);
       setShowPicker(false);
     }
   };
+
   return (
-    <View >
+    <ScrollView   bounces={false}>
       <Text style={styles.title}>{item?.fieldtitle}</Text>
 
       <View style={[styles.cardContainer,]}>
-        <View
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => setShowPicker(true)}
           style={[styles.card, {
             borderColor: ERP_COLOR_CODE.ERP_APP_COLOR,
           }]}
         >
           {loading ? (
             <View style={styles.loaderContainer}>
-              <ActivityIndicator size="large" color={ERP_COLOR_CODE.ERP_APP_COLOR} />
+              <ActivityIndicator size="large" color="#007bff" />
             </View>
           ) : (
             <>
-              <TouchableOpacity onPress={() => {
-                if (imageUri) {
-                  setModalVisible(true);
-                  return;
-                }
-                setShowPicker(true)
-              }}>
-                <Image
-                  source={{ uri: imageUri ? imageUri : getImageUri("small") }}
-                  style={styles.image}
-                  resizeMode='contain'
-                />
-              </TouchableOpacity>
-
+              <Image
+                source={{ uri: imageUri ? imageUri : getImageUri("small") }}
+                style={styles.image}
+                resizeMode='contain'
+              />
 
               {/* Overlay */}
               {
-                !imageUri &&
-                <TouchableOpacity onPress={() => {
-                  if (imageUri) {
-                    setModalVisible(true);
-                    return;
-                  }
-                  setShowPicker(true)
-                }}>
-                  <View style={[styles.overlay, {
-                    backgroundColor: '#f8f9ff'
-                  }]}>
-                    <MaterialIcons name='document-scanner' size={28} color={"gray"} />
-                    <Text style={styles.overlayText}>
-                      {imageUri ? "Change attachment" : "Scan attachment"}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-
+                !imageUri && <View style={styles.overlay}>
+                  <MaterialIcons name="cloud-upload" size={28} color={ERP_COLOR_CODE.ERP_APP_COLOR} />
+                  <Text style={styles.overlayText}>
+                    {imageUri ? "Change Image" : "Upload Image"}
+                  </Text>
+                </View>
               }
 
             </>
           )}
 
           {/* Edit Icon */}
-          <TouchableOpacity
-            onPress={() => {
-              setShowPicker(true)
-            }}
-            style={[styles.editIcon, {
-              backgroundColor: "gray"
-            }]}>
+          <View style={[styles.editIcon, {
+            backgroundColor: ERP_COLOR_CODE.ERP_APP_COLOR
+          }]}>
             <MaterialIcons name="edit" size={16} color="#fff" />
-          </TouchableOpacity>
+          </View>
 
           <View style={[styles.shareIcon, {
-            backgroundColor: "gray"
+            backgroundColor: ERP_COLOR_CODE.ERP_APP_COLOR
           }]}>
             <TouchableOpacity
 
@@ -853,200 +648,60 @@ const BusinessCardView = ({
               <MaterialIcons name="share" size={16} color="#fff" />
             </View>
           </TouchableOpacity> */}
-        </View>
+        </TouchableOpacity>
       </View>
 
-      {invoiceData && isFromInvoiceReader && (
-        <View style={{ flex: 1 }}>
-          <DynamicJsonView
-            title="OCR Json"
-            data={invoiceData}
-          />
-        </View>
-      )}
       <Modal
         supportedOrientations={["portrait", "landscape"]}
         visible={showPicker}
         transparent
         animationType="fade"
-        onRequestClose={() => {
-
-        }}
+        onRequestClose={() => setShowPicker(false)}
       >
-        <TouchableWithoutFeedback onPress={() => {
-
-        }}>
+        <TouchableWithoutFeedback onPress={() => setShowPicker(false)}>
           <View style={styles.modalOverlay} />
         </TouchableWithoutFeedback>
 
         <View style={styles.bottomSheet}>
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}> {
-              scanLoader ? 'Scanning....' :
-                isFromInvoiceReader ? 'Upload attachment' : t("title.title10")}</Text>
-            {
-              !scanLoader && <TouchableOpacity
-                onPress={() => setShowPicker(false)}
-                style={styles.closeIcon}
-              >
-                <MaterialIcons name="close" size={22} color="#333" />
-              </TouchableOpacity>
-            }
-
+            <Text style={styles.sheetTitle}>{t("title.title10")}</Text>
+            <TouchableOpacity
+              onPress={() => setShowPicker(false)}
+              style={styles.closeIcon}
+            >
+              <MaterialIcons name="close" size={22} color="#333" />
+            </TouchableOpacity>
           </View>
 
-
-          {
-            scanLoader ?
-              <ActivityIndicator size={'large'} color={'black'} /> : <View style={styles.optionRow}>
-                <TouchableOpacity
-                  style={styles.optionCard}
-                  onPress={handleScan}
-                >
-                  <MaterialIcons name="document-scanner" size={40}   color={theme === "dark" ? "white" : "gray"}/>
-                  <Text style={styles.optionText}>Doc scan</Text>
-                </TouchableOpacity>
-
-                {/* {
-                  isFromInvoiceReader && <TouchableOpacity
-                    style={styles.optionCard}
-                    onPress={handleScan}
-                  >
-                    <MaterialIcons name='upload-file' size={40} color={ERP_COLOR_CODE.ERP_APP_COLOR} />
-                    <Text style={styles.optionText}>Doc Upload</Text>
-                  </TouchableOpacity>
-                } */}
+          <View style={styles.optionRow}>
+            <TouchableOpacity
+              style={styles.optionCard}
+              onPress={handleScan}
+            >
+              <MaterialIcons name="document-scanner" size={40} color={ERP_COLOR_CODE.ERP_APP_COLOR + '90'} />
+              <Text style={styles.optionText}>Doc scan</Text>
+            </TouchableOpacity>
 
 
-                {
-                  !isFromInvoiceReader && <>
-                    <TouchableOpacity
-                      style={styles.optionCard}
-                      onPress={pickFromCamera}
-                    >
-                      <MaterialIcons name="photo-camera" size={40}   color={theme === "dark" ? "white" : "gray"} />
-                      <Text style={styles.optionText}>{t("title.title11")}</Text>
-                    </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.optionCard}
+              onPress={pickFromCamera}
+            >
+              <MaterialIcons name="photo-camera" size={40} color={ERP_COLOR_CODE.ERP_APP_COLOR + '90'} />
+              <Text style={styles.optionText}>{t("title.title11")}</Text>
+            </TouchableOpacity>
 
-                    <TouchableOpacity
-                      style={styles.optionCard}
-                      onPress={pickFromGallery}
-                    >
-                      <MaterialIcons name="photo-library" size={40}   color={theme === "dark" ? "white" : "gray"} />
-                      <Text style={styles.optionText}>{t("title.title12")}</Text>
-                    </TouchableOpacity>
-                  </>
-                }
-
-              </View>
-          }
-
+            <TouchableOpacity
+              style={styles.optionCard}
+              onPress={pickFromGallery}
+            >
+              <MaterialIcons name="photo-library" size={40} color={ERP_COLOR_CODE.ERP_APP_COLOR + '90'} />
+              <Text style={styles.optionText}>{t("title.title12")}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </Modal>
-
-
-      {/* Fullscreen Image Modal */}
-      {modalVisible && (
-        <Modal
-          supportedOrientations={["portrait", "landscape"]}
-          animationType="slide"
-          transparent={true}
-          visible={modalVisible}
-          onRequestClose={() => {
-            scale.setValue(1);
-            translateX.setValue(0);
-            translateY.setValue(0);
-            lastTranslate.current = { x: 0, y: 0 };
-            lastScale.current = 1;
-            setModalVisible(false);
-          }}
-        >
-          <View
-            style={[
-              styles.fullscreenModalOverlay,
-              (isIpad || isLandscape) && {
-                alignContent: "center",
-                alignItems: "center",
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.fullscreenModalContent,
-                {
-                  width: (isIpad || isLandscape) ? "50%" : "100%",
-                },
-              ]}
-            >
-              <TouchableOpacity
-                style={styles.closeBtnShare}
-                onPress={() => {
-                  downloadAndShare(getImageUri("large"), "image/jpeg");
-                }}
-              >
-                <MaterialIcons
-                  name="share"
-                  size={30}
-                  color={theme === "dark" ? "white" : ERP_COLOR_CODE.ERP_WHITE}
-                />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.closeBtn}
-                onPress={() => {
-                  scale.setValue(1);
-                  translateX.setValue(0);
-                  translateY.setValue(0);
-                  lastTranslate.current = { x: 0, y: 0 };
-                  lastScale.current = 1;
-                  setModalVisible(false);
-                }}
-              >
-                <MaterialIcons
-                  name="close"
-                  size={30}
-                  color={theme === "dark" ? "white" : ERP_COLOR_CODE.ERP_WHITE}
-                />
-              </TouchableOpacity>
-
-              {loadingLarge && (
-                <ActivityIndicator
-                  style={StyleSheet.absoluteFill}
-                  size="large"
-                  color={ERP_COLOR_CODE.ERP_WHITE}
-                />
-              )}
-
-              <Animated.View
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  transform: [{ scale }, { translateX }, { translateY }],
-                }}
-                {...panResponder.panHandlers}
-              >
-                <Image
-                  source={{ uri: getImageUri("large") }}
-                  style={styles.fullscreenImage}
-                  resizeMode="contain"
-                  onLoadStart={() => setLoadingLarge(true)}
-                  onLoadEnd={() => setLoadingLarge(false)}
-                />
-              </Animated.View>
-
-              <View style={styles.zoomControls}>
-                <TouchableOpacity style={styles.zoomBtn} onPress={zoomIn}>
-                  <MaterialIcons name="zoom-in" size={28} color="#000" />
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.zoomBtn} onPress={zoomOut}>
-                  <MaterialIcons name="zoom-out" size={28} color="#000" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </Modal>
-      )}
-    </View>
+    </ScrollView>
   );
 };
 
@@ -1054,49 +709,7 @@ const styles = StyleSheet.create({
   cardContainer: {
     marginVertical: 10,
   },
-  fullscreenModalContent: {
-    flex: 1,
-    width: "100%",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  closeBtnShare: {
-    position: "absolute",
-    top: 80,
-    right: 80,
-    zIndex: 20,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "center",
-    alignItems: "center",
 
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 6,
-  },
-
-  fullscreenImage: {
-    width: "100%",
-    height: "100%",
-  },
-  fullscreenModalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.92)",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  zoomBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: ERP_COLOR_CODE.ERP_WHITE,
-    justifyContent: "center",
-    alignItems: "center",
-  },
   card: {
     width: "100%",
     height: 180,
@@ -1105,23 +718,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#f8f9ff",
     borderWidth: 2,
     borderStyle: "dashed",
-  },
-  zoomControls: {
-    position: "absolute",
-    bottom: 40,
-    flexDirection: "row",
-    gap: 16,
-
-    backgroundColor: "rgba(255,255,255,0.9)",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 30,
-
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 8,
   },
 
   image: {
@@ -1134,12 +730,12 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: "100%",
     paddingVertical: 10,
-    backgroundColor: "#fff",
+    backgroundColor: "rgba(212, 199, 199, 0.4)",
     alignItems: "center",
   },
 
   overlayText: {
-    color: 'gray',
+    color: "#000",
     fontSize: 13,
     marginTop: 4,
   },
@@ -1228,29 +824,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   optionText: { marginTop: 10, color: "#333" },
-  closeBtn: {
-    position: "absolute",
-    top: 80,
-    right: 20,
-    zIndex: 20,
-
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "center",
-    alignItems: "center",
-
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 6,
-  },
-  fullscreenImage: {
-    width: "100%",
-    height: "100%",
-  },
 });
 
 export default BusinessCardView;

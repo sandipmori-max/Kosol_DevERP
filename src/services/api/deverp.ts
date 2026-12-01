@@ -15,6 +15,9 @@ import {
 } from "./types";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
+import { mockPhoneLogin } from "./mockPhoneLogin";
+
+export const MOCK_PHONE_LOGIN_ENABLED = __DEV__;
 
 class DevERPService {
   private readonly baseUrl = "/devws";
@@ -216,6 +219,49 @@ class DevERPService {
         message: error?.data?.message || "Something went wong",
       };
     }
+  }
+
+  async loginWithPhone(credentials: {
+    phonenumber: string;
+    firebaseid?: string;
+  }): Promise<any> {
+    if (MOCK_PHONE_LOGIN_ENABLED) {
+      return mockPhoneLogin(credentials.phonenumber);
+    }
+
+    const isConnected = await this.checkNetwork();
+    if (!isConnected) {
+      return;
+    }
+
+    this.link = (await AsyncStorage.getItem("erp_link")) || this.link;
+    try {
+      const response = await apiClient.post<LoginResponse>(
+        `${this.link}msp_api.aspx/setAppID`,
+        {
+          phonenumber: credentials.phonenumber,
+          firebaseid: credentials.firebaseid || "",
+        },
+      );
+      return response.data;
+    } catch (error: any) {
+      return {
+        success: 0,
+        message:
+          error?.message ||
+          error?.response?.data?.message ||
+          "Something went wrong",
+      };
+    }
+  }
+
+  async setAuthToken(token: string, validTill: string): Promise<void> {
+    this.token = token;
+    this.tokenValidTill = validTill;
+    await AsyncStorage.multiSet([
+      ["erp_token", token],
+      ["erp_token_valid_till", validTill],
+    ]);
   }
 
   async getAuth(): Promise<any> {

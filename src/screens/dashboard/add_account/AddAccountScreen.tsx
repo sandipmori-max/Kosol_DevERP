@@ -257,7 +257,7 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
       } else if (androidVersion >= 10 && Platform.OS !== 'ios') {
         currentFcmToken = fcmToken || (await getMessaging().getToken())
       } else {
-        currentFcmToken = '';
+        currentFcmToken = fcmToken || (await getMessaging().getToken()) || '';
       }
 
       const loginResult = await loginWithERP(() =>
@@ -280,10 +280,7 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
         await validateCompanyCode(() =>
           DevERPService.validateCompanyCode(user?.company_code),
         );
-        const currentFcmToken =
-          Platform.OS === "ios"
-            ? ""
-            : fcmToken || (await getMessaging().getToken());
+        const currentFcmToken = (await getMessaging().getToken());
         const loginResult = await loginWithERP(() =>
           DevERPService.loginToERP({
             user: user?.username,
@@ -1356,10 +1353,7 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
               DevERPService.validateCompanyCode(user?.company_code),
             );
 
-            const currentFcmToken =
-              Platform.OS === "ios"
-                ? ""
-                : fcmToken || (await getMessaging().getToken());
+            const currentFcmToken =  fcmToken || (await getMessaging().getToken());
 
             const loginResult = await loginWithERP(() =>
               DevERPService.loginToERP({

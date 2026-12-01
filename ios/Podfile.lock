@@ -2092,6 +2092,8 @@ PODS:
     - SocketRocket
     - WCPhotoManipulator (~> 2.6.0)
     - Yoga
+  - react-native-print (0.11.0):
+    - React-Core
   - react-native-render-html (6.3.4):
     - React-Core
   - react-native-safe-area-context (5.11.1):
@@ -2751,7 +2753,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - SocketRocket
     - Yoga
-  - RNCClipboard (1.16.3):
+  - RNCClipboard (1.17.1):
     - boost
     - DoubleConversion
     - fast_float
@@ -2880,7 +2882,7 @@ PODS:
     - Yoga
   - RNFS (2.20.0):
     - React-Core
-  - RNGestureHandler (2.33.1):
+  - RNGestureHandler (2.28.0):
     - boost
     - DoubleConversion
     - fast_float
@@ -2922,7 +2924,7 @@ PODS:
     - RNNotifee/NotifeeCore (= 9.1.8)
   - RNNotifee/NotifeeCore (9.1.8):
     - React-Core
-  - RNPermissions (5.6.3):
+  - RNPermissions (5.7.0):
     - boost
     - DoubleConversion
     - fast_float
@@ -3391,6 +3393,7 @@ DEPENDENCIES:
   - "react-native-netinfo (from `../node_modules/@react-native-community/netinfo`)"
   - react-native-orientation-locker (from `../node_modules/react-native-orientation-locker`)
   - react-native-photo-manipulator (from `../node_modules/react-native-photo-manipulator`)
+  - react-native-print (from `../node_modules/react-native-print`)
   - react-native-render-html (from `../node_modules/react-native-render-html`)
   - react-native-safe-area-context (from `../node_modules/react-native-safe-area-context`)
   - react-native-sqlite-storage (from `../node_modules/react-native-sqlite-storage`)
@@ -3594,6 +3597,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-orientation-locker"
   react-native-photo-manipulator:
     :path: "../node_modules/react-native-photo-manipulator"
+  react-native-print:
+    :path: "../node_modules/react-native-print"
   react-native-render-html:
     :path: "../node_modules/react-native-render-html"
   react-native-safe-area-context:
@@ -3794,6 +3799,7 @@ SPEC CHECKSUMS:
   react-native-netinfo: 75f720ddf3f559f152ef7a232ce09b3b70490ea9
   react-native-orientation-locker: cc6f357b289a2e0dd2210fea0c52cb8e0727fdaa
   react-native-photo-manipulator: 92fd2feec313f042e32f6396fa9fe7c297ff3652
+  react-native-print: 692e8782bc89872ea01738c6759631388e77358c
   react-native-render-html: 5afc4751f1a98621b3009432ef84c47019dcb2bd
   react-native-safe-area-context: c5836dd2ed26c54fb72d6e50ec476406419a3f88
   react-native-sqlite-storage: 0c84826214baaa498796c7e46a5ccc9a82e114ed
@@ -3834,17 +3840,17 @@ SPEC CHECKSUMS:
   ReactCodegen: 4928682e20747464165effacc170019a18da953c
   ReactCommon: ec1cdf708729338070f8c4ad746768a782fd9eb1
   RNCAsyncStorage: f30b3a83064e28b0fc46f1fbd3834589ed64c7b9
-  RNCClipboard: 8e5237c79dafacea5b7adf4c3ab39a4236b5ef7e
+  RNCClipboard: c053dd3354e99f3e353eeb3a9cae1fe7d9fb6b4e
   RNDateTimePicker: f60443f1e9d3ac63db9048870d872f8db99a8619
   RNDeviceInfo: bcce8752b5043a623fe3c26789679b473f705d3c
   RNFastImage: 4bbf05dbc6c7d3b67f228da909421dc3ddfd3cd3
   RNFBApp: dd459605dade60ba81833945bc26efa1c44ac1bc
   RNFBMessaging: bb9afc19988f131f84370b4345ba15aa6cb558c1
   RNFS: 89de7d7f4c0f6bafa05343c578f61118c8282ed8
-  RNGestureHandler: 14bc1a88bed63b4692ae31b97c5a4cac1aa2164b
+  RNGestureHandler: a52292df4f8fc7daab354ad2c37be401d4c3bed8
   RNMLKitTextRecognition: 2d7c3481b9dabc72f7e31c67025c28b2c8d653b0
   RNNotifee: 5e3b271e8ea7456a36eec994085543c9adca9168
-  RNPermissions: 23c3f18bdec45e43ebe7bfdfbb3bdf45d173c1e4
+  RNPermissions: 45ef9dfb83bb838a249a9ac7d8aef75f04ab8b21
   RNReanimated: efeb14f6e1ccdc2f2288ccdceaeaa3821e7cbc94
   RNScreens: 6a2d1ff4d263d29d3d3db9f3c19aad2f99fdd162
   RNShare: f7b9bb520c96df188c886293511309c4fa2ebfd6
