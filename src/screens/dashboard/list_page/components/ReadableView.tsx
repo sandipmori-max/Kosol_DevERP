@@ -13,6 +13,8 @@ import {
   Platform,
   useWindowDimensions,
   Alert,
+  ActivityIndicator,
+
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Linking } from 'react-native';
@@ -107,7 +109,16 @@ const ReadableView = ({
   loadMore,
   isLoadingMore,
   parsedConfig,
-  handleAbhaClicked
+  handleAbhaClicked,
+  downloadingId,
+  setDownloadingId,
+  downloadModalVisible,
+  setDownloadModalVisible,
+  downloadProgress,
+  setDownloadProgress,
+  isDownloading,
+  setIsDownloading,
+
 }: any) => {
   const { t } = useTranslations();
   const navigation = useNavigation();
@@ -122,10 +133,73 @@ const ReadableView = ({
   const isIpad =
     (Platform.OS === "ios" && Platform.isPad) || DeviceInfo.isTablet() || Platform.isTV;
   const slideAnim = useRef(new Animated.Value(300)).current; // right se start
-
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const { height, width } = useWindowDimensions();
   const isLandscape = width > height;
+
+
+  const getButtonConfig = (key: string) => {
+    const parts = key.split("/");
+
+    const buttonKey = parts[0];
+    let icon = "";
+    let color = "#2196F3";
+    let showIcon = false;
+    let showLabel = true;
+
+    if (parts.length >= 2) {
+      if (parts[1].startsWith("#")) {
+        color = parts[1];
+      } else {
+        icon = parts[1];
+        showIcon = true;
+      }
+    }
+
+    if (parts.length >= 3) {
+      if (parts[2].startsWith("#")) {
+        color = parts[2];
+      }
+    }
+
+    // Default: icon + color means icon only
+    if (parts.length === 3 && showIcon) {
+      showLabel = false;
+    }
+
+    // Explicit true means icon + label
+    if (parts[3] === "true") {
+      showLabel = true;
+    }
+
+    const label = buttonKey
+      .replace(/^btn_/, "")
+      .split("_")
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
+
+    return {
+      buttonKey,
+      icon,
+      color,
+      label,
+      showIcon,
+      showLabel,
+    };
+  };
+
+  const getDynamicLabel = (key: string) => {
+    return key
+      .replace(/^btn_/, "")
+      .split("_")
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
+  };
+
+  const getDynamicIcon = (key: string) => {
+    return key.split("/")[1] || "touch-app";
+  };
+
   useEffect(() => {
     Animated.parallel([
       Animated.timing(slideAnim, {
@@ -635,43 +709,77 @@ const ReadableView = ({
                 }}
               >
                 {btnKeys?.map((key, idx) => {
+                  console.log("Rendering button for key:", key, "with value:", item);
                   const actionValue = item[key];
                   console.log("actionValue", actionValue, key, item[key]);
                   const [left, result] = actionValue.split("/");
-
-                  const { label, color } = getButtonMeta(key);
-                  const formattedTitle = key === "btn_download" ? label : left
-                    .replace(/App$/, "")
-                    .replace(/([a-z])([A-Z])/g, "$1 $2")
-                    .replace(/_/g, " ");
-
+                  const { buttonKey, icon, color, label, showLabel, showIcon } = getButtonConfig(key);
                   return (
                     <TouchableOpacity
                       key={`${key}-${idx}`}
                       style={{
                         backgroundColor: authUser ? "#C6C6C6" : color,
-                        paddingHorizontal: 6,
-                        paddingVertical: 4,
+                        paddingHorizontal: showLabel ? 10 : 6,
+                        paddingVertical: showLabel ? 8 : 6,
                         borderRadius: 4,
-                        flexGrow: 1,
-                        maxWidth: screenWidth / 4,
+                        // Icon only = compact button
+                        flexGrow: showLabel ? 1 : 0,
+                        maxWidth: showLabel ? screenWidth / 4 : 36,
+
+                        minWidth: showLabel ? undefined : 36,
+                        height: 32,
+
                         alignItems: "center",
+                        justifyContent: "center",
+                         marginLeft: 4,
                       }}
                       onPress={async () => {
                         if (authUser) return;
-                        if (key === "btn_download") {
-                          const response = await downloadFile({
-                            url: item[key],
-                            onProgress: percentage => {
-                              console.log('Download Progress:', percentage);
-                            },
+
+                        if (key.startsWith("btn_map")) {
+                          const mapUrl =
+                            item[key];
+                          console.log("Map URL:", actionValue);
+                          if (!actionValue || actionValue.trim() === "") {
+                            Alert.alert(
+                              "Map Error",
+                              "Map URL is empty or invalid."
+                            );
+                            return;
+                          }
+                          Linking.openURL(mapUrl).catch(error => {
+                            console.log("Map URL open error:", error);
                           });
 
-                          if (response.success) {
-                            console.log('File Path:', response.path);
-                            console.log('File Name:', response.fileName);
-                            Alert.alert('Download Complete');
+                          return;
+                        }
+
+                        if (key.startsWith("btn_download")) {
+                          if (isDownloading) return;
+
+                          if (!item[key] || item[key].trim() === "") {
+                            Alert.alert(
+                              "Download Error",
+                              "Download URL is empty or invalid."
+                            );
+                            return;
                           }
+
+                          try {
+                            Linking.openURL(item[key]).catch(error => {
+                              console.log("Map URL open error:", error);
+                            });
+                          } catch (error: any) {
+                            setDownloadModalVisible(false);
+
+                            Alert.alert(
+                              "Download Error",
+                              error?.message || "Download failed."
+                            );
+                          } finally {
+                            setIsDownloading(false);
+                          }
+
                           return;
                         }
                         handleActionButtonPressed(
@@ -683,15 +791,41 @@ const ReadableView = ({
                         );
                       }}
                     >
-                      <Text
-                        style={{
-                          color: ERP_COLOR_CODE.ERP_WHITE,
-                          fontWeight: "600",
-                          fontSize: 12,
-                        }}
-                      >
-                        {formattedTitle ? formattedTitle : label}
-                      </Text>
+                      {buttonKey.startsWith("btn_download") &&
+                        downloadingId === item?.id ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 4,
+                          }}
+                        >
+                          {showIcon && (
+                            <MaterialIcons
+                              name={icon}
+                              size={16}
+                              color="#FFFFFF"
+                            />
+                          )}
+
+                          {showLabel && (
+                            <Text
+                              style={{
+                                color: "#FFFFFF",
+                                fontWeight: "600",
+                                fontSize: 12,
+                              }}
+                            >
+                              {label}
+                            </Text>
+                          )}
+                        </View>
+                      )}
+
+
                     </TouchableOpacity>
                   );
                 })}
@@ -748,14 +882,14 @@ const ReadableView = ({
         keyExtractor={(_, index) => index.toString()}
         data={listData}
         keyboardShouldPersistTaps="handled"
-         renderItem={({ item, index }) => (<>
+        renderItem={({ item, index }) => (<>
 
           {
             parsedConfig?.title.includes('ABHA') ? <AbhaUserItem
               item={item}
               onPress={(item) => {
                 handleAbhaClicked(item)
-                
+
               }}
             /> : <RenderCard item={item} index={index} />
           }

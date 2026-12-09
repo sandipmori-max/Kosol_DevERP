@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -7,17 +7,37 @@ import {
   StyleSheet,
 } from 'react-native';
 
- 
+export interface AbhaAccount {
+  ABHANumber: string;
+  preferredAbhaAddress?: string;
+  name?: string;
+  gender?: string;
+  dob?: string;
+  status?: string;
+  profilePhoto?: string;
+}
 
-const AccountList = ({accounts, setSelectedAccount, selectedAccount}: any) => {
+interface AccountListProps {
+  accounts: AbhaAccount[];
+  setSelectedAccount: (account: AbhaAccount) => void;
+  selectedAccount: AbhaAccount | null;
+}
 
-  const renderItem = ({ item }: any) => {
+const AccountList = ({
+  accounts,
+  setSelectedAccount,
+  selectedAccount,
+}: AccountListProps) => {
+
+  const renderItem = ({ item }: { item: AbhaAccount }) => {
     const isSelected =
       selectedAccount?.ABHANumber === item.ABHANumber;
 
     return (
       <Pressable
         onPress={() => setSelectedAccount(item)}
+        accessibilityRole="radio"
+        accessibilityState={{ selected: isSelected }}
         style={[
           styles.card,
           isSelected && styles.selectedCard,
@@ -27,12 +47,16 @@ const AccountList = ({accounts, setSelectedAccount, selectedAccount}: any) => {
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>{item.name}</Text>
             <Text style={styles.abha}>{item.ABHANumber}</Text>
-            <Text style={styles.address}>
-              {item.preferredAbhaAddress}
-            </Text>
-            <Text style={styles.meta}>
-              {item.gender} • {item.dob}
-            </Text>
+            {item.preferredAbhaAddress ? (
+              <Text style={styles.address}>
+                {item.preferredAbhaAddress}
+              </Text>
+            ) : null}
+            {item.gender || item.dob ? (
+              <Text style={styles.meta}>
+                {[item.gender, item.dob].filter(Boolean).join(' • ')}
+              </Text>
+            ) : null}
           </View>
 
           <View

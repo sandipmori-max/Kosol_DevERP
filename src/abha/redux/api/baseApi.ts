@@ -21,7 +21,20 @@ const fetchWithAbhaLogging: typeof fetch = async (input, init) => {
     init?.method ??
     (typeof input !== "string" && "method" in input ? input.method : "GET");
 
-  logAbhaApiRequest(method, endpoint, init?.body);
+  let requestBody = init?.body;
+  if (
+    requestBody === undefined &&
+    typeof input !== "string" &&
+    "clone" in input &&
+    typeof input.clone === "function"
+  ) {
+    try {
+      requestBody = await input.clone().text();
+    } catch {
+      console.warn("[ABHA API] Could not inspect request body for redacted logging", method, endpoint);
+    }
+  }
+  logAbhaApiRequest(method, endpoint, requestBody);
 
   try {
     const response = await fetch(input, init);

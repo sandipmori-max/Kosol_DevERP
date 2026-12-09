@@ -1,5 +1,13 @@
-import React, { useCallback, useState } from 'react';
+
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
@@ -7,567 +15,999 @@ import {
   View,
 } from 'react-native';
 
-type CareContextStatus =
-  | 'Linked'
-  | 'Pending'
-  | 'Failed';
+import { useAppDispatch, useAppSelector } from '../../../store/hooks';
+import { getERPListDataThunk } from '../../../store/slices/auth/thunk';
+import { ERP_COLOR_CODE } from '../../../utils/constants';
+
+import {
+  getERPField,
+  matchesERPPatient,
+  normalizeERPKey,
+  parseERPListRows,
+  type ERPRecord,
+} from '../../utils/erpRecords';
+
+import { getErrorMessage } from '../../utils/helpers';
+import { showToast } from '../../utils/toast';
+import {
+  getNotifyLinkPayload,
+  useNotifyLinkMutation,
+} from '../../redux/api/notifyLinkApi';
+
+type CareContextStatus = 'Linked' | 'Pending' | 'Failed';
 
 type CareContext = {
   id: string;
+  requestId: string;
+  patientReference: string;
   referenceId: string;
   displayName: string;
-
-  visitId: string;
-  visitType: 'OPD' | 'IPD' | 'Emergency';
-
-  department: string;
-  doctor: string;
-
-  documentsCount: number;
-
+  hiType: string;
   createdAt: string;
-  linkedAt?: string;
-
+  linkedAt: string;
   status: CareContextStatus;
+  errorMessage: string;
 };
 
 interface CareContextsProps {
-  onCreateCareContext?: () => void;
-
-  onContextPress?: (
-    context: CareContext,
-  ) => void;
-
-  onLinkPress?: (
-    context: CareContext,
-  ) => void;
+  patientId?: string;
+  abhaDetail: Array<{ field: string; text: string }>;
 }
 
-const CARE_CONTEXTS: CareContext[] = [
-  {
-    id: '1',
-    referenceId: 'CC-2026-001',
-    displayName: 'Cardiology OPD',
-
-    visitId: 'V1001',
-    visitType: 'OPD',
-
-    department: 'Cardiology',
-    doctor: 'Dr. Patel',
-
-    documentsCount: 3,
-
-    createdAt: '14 Aug 2026, 10:15 AM',
-    linkedAt: '14 Aug 2026, 10:32 AM',
-
-    status: 'Linked',
-  },
-
-  {
-    id: '2',
-    referenceId: 'CC-2026-002',
-    displayName: 'General OPD',
-
-    visitId: 'V0987',
-    visitType: 'OPD',
-
-    department: 'General Medicine',
-    doctor: 'Dr. Sharma',
-
-    documentsCount: 2,
-
-    createdAt: '02 Aug 2026, 12:10 PM',
-
-    status: 'Pending',
-  },
-
-  {
-    id: '3',
-    referenceId: 'CC-2026-003',
-    displayName: 'ENT Consultation',
-
-    visitId: 'V0876',
-    visitType: 'OPD',
-
-    department: 'ENT',
-    doctor: 'Dr. Mehta',
-
-    documentsCount: 4,
-
-    createdAt: '12 Jul 2026, 11:00 AM',
-    linkedAt: '12 Jul 2026, 11:20 AM',
-
-    status: 'Linked',
-  },
-
-  {
-    id: '4',
-    referenceId: 'CC-2026-004',
-    displayName: 'Emergency Visit',
-
-    visitId: 'V0765',
-    visitType: 'Emergency',
-
-    department: 'Emergency',
-    doctor: 'Dr. Rao',
-
-    documentsCount: 5,
-
-    createdAt: '18 Jun 2026, 08:45 PM',
-
-    status: 'Failed',
-  },
-
-  {
-    id: '5',
-    referenceId: 'CC-2026-005',
-    displayName: 'Orthopedic Consultation',
-
-    visitId: 'V0654',
-    visitType: 'IPD',
-
-    department: 'Orthopedics',
-    doctor: 'Dr. Shah',
-
-    documentsCount: 6,
-
-    createdAt: '05 Jun 2026, 09:30 AM',
-
-    status: 'Linked',
-    linkedAt: '05 Jun 2026, 10:05 AM',
-  },
+const STATUS_FILTERS = [
+  { key: 'all', title: 'All' },
+  { key: 'linked', title: 'Linked' },
+  { key: 'pending', title: 'Pending' },
+  { key: 'failed', title: 'Failed' },
 ];
 
-const CareContexts: React.FC<
-  CareContextsProps
-> = ({
-  onCreateCareContext,
-  onContextPress,
-  onLinkPress,
+const STATUS_CONFIG = {
+  Linked: {
+    background: '#E8F7EF',
+    text: '#16834A',
+    dot: '#22A568',
+  },
+  Pending: {
+    background: '#FFF5E5',
+    text: '#B7791F',
+    dot: '#E9A23B',
+  },
+  Failed: {
+    background: '#FDECEC',
+    text: '#D14343',
+    dot: '#E05252',
+  },
+};
+
+const getStatus = (
+  value: unknown,
+  completedAt: unknown,
+  errorMessage: unknown,
+): CareContextStatus => {
+  const status = String(value ?? '').trim().toUpperCase();
+
+  if (['LINKED', 'SUCCESS', 'COMPLETED', 'GRANTED'].includes(status)) {
+    return 'Linked';
+  }
+
+  if (['FAILED', 'ERROR', 'DENIED'].includes(status)) {
+    return 'Failed';
+  }
+
+  if (status === 'A' || !status) {
+    if (String(errorMessage ?? '').trim()) {
+      return 'Failed';
+    }
+
+    if (String(completedAt ?? '').trim()) {
+      return 'Linked';
+    }
+  }
+
+  return 'Pending';
+};
+
+const parseContextPayload = (value: unknown): ERPRecord[] => {
+  let parsed = value;
+
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      throw new Error('A saved care-context record contains invalid JSON.');
+    }
+  }
+
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+
+  return parsed.flatMap((group): ERPRecord[] => {
+    if (!group || typeof group !== 'object' || Array.isArray(group)) {
+      return [];
+    }
+
+    const parent = group as ERPRecord;
+    const children = getERPField(parent, ['carecontexts']);
+
+    if (!Array.isArray(children)) {
+      return [parent];
+    }
+
+    return children
+      .filter(
+        (child): child is ERPRecord =>
+          Boolean(child) &&
+          typeof child === 'object' &&
+          !Array.isArray(child),
+      )
+      .map(child => ({
+        ...child,
+        hiType:
+          getERPField(child, ['hiType']) ??
+          getERPField(parent, ['hiType']),
+      }));
+  });
+};
+
+const dedupeLinkRequests = (rows: ERPRecord[]) => {
+  const latest = new Map<
+    string,
+    { row: ERPRecord; updatedAt: number; index: number }
+  >();
+
+  const rowsWithoutId: ERPRecord[] = [];
+
+  rows.forEach((row, index) => {
+    const requestId = String(
+      getERPField(row, ['requestid']) ?? '',
+    ).trim();
+
+    if (!requestId) {
+      rowsWithoutId.push(row);
+      return;
+    }
+
+    const updatedAt =
+      Date.parse(
+        String(
+          getERPField(row, ['completedat']) ||
+            getERPField(row, ['updatedat']) ||
+            getERPField(row, ['linkedat']) ||
+            getERPField(row, ['createdat']) ||
+            '',
+        ),
+      ) || 0;
+
+    const previous = latest.get(requestId);
+
+    if (!previous || updatedAt >= previous.updatedAt) {
+      latest.set(requestId, { row, updatedAt, index });
+    }
+  });
+
+  return [
+    ...rowsWithoutId,
+    ...[...latest.values()]
+      .sort((left, right) => left.index - right.index)
+      .map(item => item.row),
+  ];
+};
+
+const expandCareContexts = (rows: ERPRecord[]): CareContext[] =>
+  dedupeLinkRequests(rows).flatMap((row, rowIndex) => {
+    const requestId = String(
+      getERPField(row, ['requestid']) ?? '',
+    ).trim();
+
+    const savedContexts = parseContextPayload(
+      getERPField(row, ['carecontexts', 'contexts']),
+    );
+
+    const contextRecords =
+      savedContexts.length > 0
+        ? savedContexts
+        : getERPField(row, [
+              'referencenumber',
+              'referenceid',
+              'carecontextid',
+            ])
+          ? [row]
+          : [];
+
+    const completedAt = getERPField(row, ['completedat', 'linkedat']);
+    const errorMessage = getERPField(row, ['errormessage', 'error']);
+    const status = getStatus(
+      getERPField(row, ['linkstatus']) ||
+        getERPField(row, ['status']),
+      completedAt,
+      errorMessage,
+    );
+
+    return contextRecords.map((context, contextIndex) => {
+      const referenceId = String(
+        getERPField(context, [
+          'referencenumber',
+          'referenceid',
+          'carecontextid',
+        ]) ?? '',
+      ).trim();
+
+      const hiType = String(
+        getERPField(context, ['hitype', 'type']) ??
+          getERPField(row, ['hitype']) ??
+          'Health record',
+      );
+
+      return {
+        id: `${requestId || rowIndex}-${referenceId || contextIndex}`,
+        requestId,
+        patientReference: String(
+          getERPField(row, ['patientreference']) ?? '',
+        ).trim(),
+        referenceId: referenceId || requestId || 'Care context',
+        displayName: String(
+          getERPField(context, [
+            'display',
+            'displayname',
+            'name',
+          ]) ??
+            referenceId ??
+            'Care context',
+        ),
+        hiType,
+        createdAt: String(
+          getERPField(row, ['createdat', 'requestedat']) ?? '',
+        ),
+        linkedAt: String(
+          completedAt ?? '',
+        ),
+        status,
+        errorMessage: String(errorMessage ?? ''),
+      };
+    });
+  });
+
+const formatDate = (value: string) => {
+  if (!value) {
+    return '-';
+  }
+
+  const parsed = new Date(value);
+
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : parsed.toLocaleString();
+};
+
+// --------------------------------------------------
+// MAIN COMPONENT
+// --------------------------------------------------
+
+const CareContexts: React.FC<CareContextsProps> = ({
+  patientId,
+  abhaDetail,
 }) => {
-  const [refreshing, setRefreshing] =
-    useState(false);
+  const dispatch = useAppDispatch();
+  const selectedHipId = useAppSelector(state => state.abha.selectedXCMID);
+  const [notifyLink, { isLoading: isNotifying }] = useNotifyLinkMutation();
 
-  const handleRefresh = useCallback(() => {
-    setRefreshing(true);
+  const [contexts, setContexts] = useState<CareContext[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 800);
-  }, []);
+  const [selectedFilter, setSelectedFilter] = useState('all');
 
-  const renderItem = ({
-    item,
-  }: {
-    item: CareContext;
-  }) => {
-    return (
-      <CareContextCard
-        context={item}
-        onPress={() =>
-          onContextPress?.(item)
-        }
-        onLinkPress={() =>
-          onLinkPress?.(item)
-        }
-      />
+  // Only one card can remain expanded.
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const getProfileValue = useCallback(
+    (fieldName: string) => {
+      const normalized = normalizeERPKey(fieldName);
+
+      return (
+        abhaDetail.find(
+          item => normalizeERPKey(item.field) === normalized,
+        )?.text ?? ''
+      ).trim();
+    },
+    [abhaDetail],
+  );
+
+  const address =
+    getProfileValue('preferredabhaaddress') ||
+    getProfileValue('abhaaddress');
+
+  const abhaNumber = getProfileValue('abhanumber').replace(/\D/g, '');
+
+  const patientReferences = [
+    String(patientId ?? '').trim(),
+    getProfileValue('patientabhaid'),
+  ];
+
+  const loadCareContexts = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
+
+      setError(null);
+
+      try {
+        const response = await dispatch(
+          getERPListDataThunk({
+            page: 'LinkCareContextRequest',
+            fromDate: '',
+            toDate: '',
+            param: '',
+            branch: '',
+          }),
+        ).unwrap();
+
+        const rows = parseERPListRows(
+          response,
+          'care context',
+        ).filter(row =>
+          matchesERPPatient(row, {
+            address,
+            abhaNumber,
+            patientReferences,
+          }),
+        );
+
+        setContexts(expandCareContexts(rows));
+        setExpandedId(null);
+      } catch (loadError) {
+        const message = getErrorMessage(loadError);
+
+        setError(message);
+
+        showToast(
+          'error',
+          'Care Context List Failed',
+          message,
+        );
+      } finally {
+        setIsLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [abhaNumber, address, dispatch, patientReferences.join('|')],
+  );
+
+  useEffect(() => {
+    void loadCareContexts();
+  }, [loadCareContexts]);
+
+  const counts = useMemo(
+    () => ({
+      all: contexts.length,
+      linked: contexts.filter(
+        item => item.status === 'Linked',
+      ).length,
+      pending: contexts.filter(
+        item => item.status === 'Pending',
+      ).length,
+      failed: contexts.filter(
+        item => item.status === 'Failed',
+      ).length,
+    }),
+    [contexts],
+  );
+
+  const visibleContexts = useMemo(
+    () =>
+      selectedFilter === 'all'
+        ? contexts
+        : contexts.filter(
+            context =>
+              context.status.toLowerCase() === selectedFilter,
+          ),
+    [contexts, selectedFilter],
+  );
+
+  const notifyLinkedContext = (context: CareContext) => {
+    if (!address || !context.patientReference || !selectedHipId) {
+      showToast(
+        'error',
+        'Cannot Notify ABDM',
+        'The patient ABHA address, local patient reference, and selected HIP service are required.',
+      );
+      return;
+    }
+
+    if (!context.hiType || context.hiType === 'Health record') {
+      showToast(
+        'error',
+        'Record Type Missing',
+        'Set a valid ABDM health-information type for this care context before sending an update.',
+      );
+      return;
+    }
+
+    void notifyLink(
+      getNotifyLinkPayload(
+        address,
+        context.patientReference,
+        context.referenceId,
+        context.hiType,
+        String(selectedHipId),
+      ),
     );
   };
 
-  const CARE_CONTEXT_STATUS_FILTERS = [
-  {
-    key: 'all',
-    title: 'All',
-  },
-  {
-    key: 'linked',
-    title: 'Linked',
-  },
-  {
-    key: 'pending',
-    title: 'Pending',
-  },
-  {
-    key: 'failed',
-    title: 'Failed',
-  },
-];
-const [selectedStatusFilter, setSelectedStatusFilter] =
-  useState('all');
+  const toggleExpand = (id: string) => {
+    setExpandedId(previous => previous === id ? null : id);
+  };
+
+  const renderItem = ({ item }: { item: CareContext }) => (
+    <CareContextCard
+      context={item}
+      expanded={expandedId === item.id}
+      onToggle={() => toggleExpand(item.id)}
+      isNotifying={isNotifying}
+      onNotify={() => notifyLinkedContext(item)}
+    />
+  );
 
   return (
     <View style={styles.container}>
 
-      {/* Header */}
-
-     
-
-      {/* Summary */}
-
+      {/* SUMMARY */}
       <View style={styles.summaryContainer}>
         <SummaryItem
-          value={
-            CARE_CONTEXTS.filter(
-              item => item.status === 'Linked',
-            ).length
-          }
+          value={counts.linked}
           label="Linked"
           type="linked"
         />
 
+        <View style={styles.summaryDivider} />
+
         <SummaryItem
-          value={
-            CARE_CONTEXTS.filter(
-              item => item.status === 'Pending',
-            ).length
-          }
+          value={counts.pending}
           label="Pending"
           type="pending"
         />
 
+        <View style={styles.summaryDivider} />
+
         <SummaryItem
-          value={
-            CARE_CONTEXTS.filter(
-              item => item.status === 'Failed',
-            ).length
-          }
+          value={counts.failed}
           label="Failed"
           type="failed"
         />
       </View>
 
-      {/* Filter */}
+      {/* HEADER */}
+      <View style={styles.sectionHeader}>
+        <View>
+          <Text style={styles.sectionTitle}>
+            Care Context History
+          </Text>
 
-     <View style={styles.filterRow}>
-  {CARE_CONTEXT_STATUS_FILTERS.map(filter => (
-    <FilterChip
-      key={filter.key}
-      title={filter.title}
-      active={
-        selectedStatusFilter === filter.key
-      }
-      onPress={() =>
-        setSelectedStatusFilter(filter.key)
-      }
-    />
-  ))}
-</View>
+          <Text style={styles.sectionSubtitle}>
+            Patient's linked health records
+          </Text>
+        </View>
 
-      {/* List */}
+        <Pressable
+          disabled={isLoading || refreshing}
+          onPress={() => void loadCareContexts(true)}
+          style={styles.refreshButton}
+        >
+          {refreshing ? (
+            <ActivityIndicator
+              size="small"
+              color={ERP_COLOR_CODE.ERP_APP_COLOR}
+            />
+          ) : (
+            <Text style={styles.refreshIcon}>↻</Text>
+          )}
 
-      <FlatList
-        data={CARE_CONTEXTS}
-        keyExtractor={item => item.id}
-        renderItem={renderItem}
-        showsVerticalScrollIndicator={false}
-        refreshing={refreshing}
-        onRefresh={handleRefresh}
-        ItemSeparatorComponent={() => (
-          <View style={styles.separator} />
-        )}
-        contentContainerStyle={
-          CARE_CONTEXTS.length === 0
-            ? styles.emptyContainer
-            : styles.listContent
-        }
-        ListEmptyComponent={
-          <EmptyState
-            onCreate={onCreateCareContext}
+          <Text style={styles.refreshText}>Refresh</Text>
+        </Pressable>
+      </View>
+
+      {/* FILTERS */}
+      <View style={styles.filterContainer}>
+        {STATUS_FILTERS.map(filter => (
+          <FilterChip
+            key={filter.key}
+            title={filter.title}
+            count={counts[filter.key as keyof typeof counts]}
+            active={selectedFilter === filter.key}
+            onPress={() => {
+              setSelectedFilter(filter.key);
+              setExpandedId(null);
+            }}
           />
-        }
-      />
+        ))}
+      </View>
+
+      {/* CONTENT */}
+      {isLoading ? (
+        <View style={styles.centerState}>
+          <ActivityIndicator
+            size="large"
+            color={ERP_COLOR_CODE.ERP_APP_COLOR}
+          />
+
+          <Text style={styles.loadingText}>
+            Loading care contexts...
+          </Text>
+        </View>
+      ) : error && contexts.length === 0 ? (
+        <View style={styles.centerState}>
+          <Text style={styles.emptyTitle}>
+            Unable to Load Records
+          </Text>
+
+          <Text style={styles.emptyDescription}>
+            {error}
+          </Text>
+
+          <Pressable
+            onPress={() => void loadCareContexts()}
+            style={styles.primaryButton}
+          >
+            <Text style={styles.primaryButtonText}>
+              Try Again
+            </Text>
+          </Pressable>
+        </View>
+      ) : visibleContexts.length === 0 ? (
+        <EmptyState
+          description={
+            contexts.length === 0
+              ? 'No saved care-context links were found for this patient.'
+              : `No ${selectedFilter} care-context links were found for this patient.`
+          }
+        />
+      ) : (
+        <FlatList
+          data={visibleContexts}
+          keyExtractor={item => item.id}
+          renderItem={renderItem}
+          showsVerticalScrollIndicator={false}
+          refreshing={refreshing}
+          onRefresh={() => void loadCareContexts(true)}
+          ItemSeparatorComponent={() => (
+            <View style={styles.separator} />
+          )}
+          contentContainerStyle={styles.listContent}
+        />
+      )}
     </View>
   );
 };
+
+// --------------------------------------------------
+// CARE CONTEXT CARD
+// --------------------------------------------------
 
 interface CareContextCardProps {
   context: CareContext;
-  onPress?: () => void;
-  onLinkPress?: () => void;
+  expanded: boolean;
+  isNotifying: boolean;
+  onToggle: () => void;
+  onNotify: () => void;
 }
 
-const CareContextCard: React.FC<
-  CareContextCardProps
-> = ({
+const CareContextCard: React.FC<CareContextCardProps> = ({
   context,
-  onPress,
-  onLinkPress,
+  expanded,
+  isNotifying,
+  onToggle,
+  onNotify,
 }) => {
+  const config = STATUS_CONFIG[context.status];
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
+    <View
+      style={[
         styles.card,
-        pressed && styles.cardPressed,
+        expanded && styles.expandedCard,
       ]}
-      android_ripple={{
-        color: '#EAF2FF',
-      }}
     >
-      {/* Card Header */}
 
-      <View style={styles.cardHeader}>
-        <View style={styles.leftSection}>
-          <ContextIcon
-            type={context.visitType}
-          />
+      {/* CARD HEADER */}
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        style={styles.cardPressable}
+      >
+        <View style={styles.cardHeader}>
+          <View style={styles.cardTitleContainer}>
+            <View style={styles.contextIcon}>
+              <Text style={styles.contextIconText}>▤</Text>
+            </View>
 
-          <View style={styles.titleSection}>
-            <View style={styles.referenceRow}>
-              <Text style={styles.referenceId}>
+            <View style={styles.titleSection}>
+              <Text
+                style={styles.referenceId}
+                numberOfLines={1}
+              >
                 {context.referenceId}
               </Text>
 
-              <VisitTypeBadge
-                type={context.visitType}
-              />
+              <Text
+                style={styles.displayName}
+                numberOfLines={2}
+              >
+                {context.displayName}
+              </Text>
             </View>
+          </View>
+
+          <StatusBadge status={context.status} />
+        </View>
+
+        {/* QUICK INFORMATION */}
+        <View style={styles.quickInfo}>
+          <View style={styles.quickInfoItem}>
+            <Text style={styles.quickInfoLabel}>
+              RECORD TYPE
+            </Text>
 
             <Text
-              style={styles.displayName}
+              style={styles.quickInfoValue}
               numberOfLines={1}
             >
-              {context.displayName}
+              {context.hiType}
+            </Text>
+          </View>
+
+          <View style={styles.expandIndicator}>
+            <Text style={styles.expandIndicatorText}>
+              {expanded ? '−' : '+'}
             </Text>
           </View>
         </View>
 
-        <StatusBadge
-          status={context.status}
-        />
-      </View>
+        <View style={styles.expandHint}>
+          <Text style={styles.expandHintText}>
+            {expanded ? 'Show less' : 'View details & timeline'}
+          </Text>
 
-      {/* Details */}
-
-      <View style={styles.detailsContainer}>
-
-    
-
-        <DetailRow
-          icon="🪪"
-          label="Visit"
-          value={`${context.visitId} • ${context.visitType}`}
-        />
-
-        <DetailRow
-          icon="👨‍⚕️"
-          label="Doctor"
-          value={context.doctor}
-        />
-
-        <DetailRow
-          icon="🏥"
-          label="Department"
-          value={context.department}
-        />
-
-      </View>
-
-      {/* Document */}
-
-      <View style={styles.documentRow}>
-        <View style={styles.documentLeft}>
-          <View style={styles.documentIcon}>
-            <Text style={styles.documentIconText}>
-              📄
-            </Text>
-          </View>
-
-          <Text style={styles.documentText}>
-            {context.documentsCount}{' '}
-            {context.documentsCount === 1
-              ? 'Document'
-              : 'Documents'}
+          <Text style={styles.expandArrow}>
+            {expanded ? '⌃' : '⌄'}
           </Text>
         </View>
+      </Pressable>
 
-        <Text style={styles.dateText}>
-          {context.createdAt}
-        </Text>
-      </View>
+      {/* EXPANDED DETAILS */}
+      {expanded && (
+        <View style={styles.expandedContent}>
 
-      {/* Footer */}
+          {/* SECTION HEADING */}
+          <View style={styles.expandedSectionHeader}>
+            <View style={styles.sectionIcon}>
+              <Text style={styles.sectionIconText}>▣</Text>
+            </View>
 
-      <View style={styles.footer}>
-
-        <View>
-          {context.status ===
-            'Linked' &&
-            context.linkedAt && (
-              <Text style={styles.linkedDate}>
-                Linked: {context.linkedAt}
+            <View>
+              <Text style={styles.expandedSectionTitle}>
+                Care Context Details
               </Text>
+
+              <Text style={styles.expandedSectionSubtitle}>
+                ABDM health record information
+              </Text>
+            </View>
+          </View>
+
+          {/* DETAILS GRID */}
+          <View style={styles.detailsGrid}>
+            <InfoBox
+              label="Reference ID"
+              value={context.referenceId}
+            />
+
+            <InfoBox
+              label="Request ID"
+              value={context.requestId || '-'}
+            />
+
+            <InfoBox
+              label="Health Information Type"
+              value={context.hiType}
+            />
+
+            <InfoBox
+              label="Record Name"
+              value={context.displayName}
+            />
+
+            <InfoBox
+              label="Current Status"
+              value={context.status}
+              valueColor={config.text}
+            />
+          </View>
+
+          {/* TIMELINE */}
+          <View style={styles.timelineHeader}>
+            <View style={styles.timelineHeaderIcon}>
+              <Text style={styles.timelineHeaderIconText}>
+                ◷
+              </Text>
+            </View>
+
+            <View>
+              <Text style={styles.expandedSectionTitle}>
+                Link Request Timeline
+              </Text>
+
+              <Text style={styles.expandedSectionSubtitle}>
+                Request lifecycle and current progress
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.timelineContainer}>
+
+            {/* STEP 1: REQUEST CREATED */}
+            <TimelineItem
+              title="Request Created"
+              description="Care context link request was initiated."
+              date={context.createdAt}
+              state="completed"
+              isLast={false}
+            />
+
+            {/* STEP 2: LINK STATUS */}
+            {context.status === 'Linked' ? (
+              <TimelineItem
+                title="Care Context Linked"
+                description="Care context link request completed successfully."
+                date={context.linkedAt || ''}
+                state="completed"
+                isLast={true}
+              />
+            ) : context.status === 'Failed' ? (
+              <TimelineItem
+                title="Link Request Failed"
+                description={
+                  context.errorMessage ||
+                  'The care context could not be linked.'
+                }
+                date={context.linkedAt || ''}
+                state="failed"
+                isLast={true}
+              />
+            ) : (
+              <TimelineItem
+                title="Awaiting Link Confirmation"
+                description="The care context link request is awaiting completion."
+                date=""
+                state="pending"
+                isLast={true}
+              />
             )}
+          </View>
 
-          {context.status ===
-            'Pending' && (
-            <Text style={styles.pendingInfo}>
-              Ready to link with ABDM
-            </Text>
-          )}
+          {/* CURRENT STATUS FOOTER */}
+          <View
+            style={[
+              styles.statusFooter,
+              { backgroundColor: config.background },
+            ]}
+          >
+            <View
+              style={[
+                styles.statusDot,
+                { backgroundColor: config.dot },
+              ]}
+            />
 
-          {context.status ===
-            'Failed' && (
-            <Text style={styles.failedInfo}>
-              ABDM linking failed
-            </Text>
-          )}
-        </View>
-
-        <View style={styles.actionContainer}>
-
-          {context.status ===
-            'Pending' && (
-            <Pressable
-              onPress={event => {
-                event.stopPropagation();
-                onLinkPress?.();
-              }}
-              style={styles.linkButton}
-              android_ripple={{
-                color: '#D9E9FF',
-              }}
+            <Text
+              style={[
+                styles.statusFooterText,
+                { color: config.text },
+              ]}
             >
-              <Text style={styles.linkButtonText}>
-                Link to ABDM
-              </Text>
+              {context.status === 'Linked'
+                ? 'Care context successfully linked'
+                : context.status === 'Pending'
+                  ? 'Waiting for link confirmation'
+                  : 'Care context linking was unsuccessful'}
+            </Text>
+          </View>
+          {context.status === 'Linked' && (
+            <Pressable
+                  accessibilityRole="button"
+                  disabled={isNotifying}
+                  onPress={onNotify}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: isNotifying ? '#98A2B3' : ERP_COLOR_CODE.ERP_APP_COLOR,
+                    borderRadius: 8,
+                    marginTop: 14,
+                    paddingHorizontal: 16,
+                    paddingVertical: 11,
+                  }}
+            >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '600' }}>
+                    {isNotifying ? 'Sending update...' : 'Notify ABDM of record update'}
+                  </Text>
             </Pressable>
           )}
-
-          {context.status ===
-            'Failed' && (
-            <Pressable
-              onPress={event => {
-                event.stopPropagation();
-                onLinkPress?.();
-              }}
-              style={styles.retryButton}
-              android_ripple={{
-                color: '#FFF0F0',
-              }}
-            >
-              <Text style={styles.retryButtonText}>
-                Retry
-              </Text>
-            </Pressable>
-          )}
-
-          <Text style={styles.arrow}>
-            ›
-          </Text>
         </View>
-
-      </View>
-    </Pressable>
-  );
-};
-
-const ContextIcon = ({
-  type,
-}: {
-  type: CareContext['visitType'];
-}) => {
-  return (
-    <View
-      style={[
-        styles.contextIcon,
-        type === 'Emergency' &&
-          styles.emergencyContextIcon,
-        type === 'IPD' &&
-          styles.ipdContextIcon,
-      ]}
-    >
-      <Text style={styles.contextIconText}>
-        {type === 'Emergency'
-          ? '✚'
-          : type === 'IPD'
-          ? '⌂'
-          : '▣'}
-      </Text>
+      )}
     </View>
   );
 };
 
-const VisitTypeBadge = ({
-  type,
+// --------------------------------------------------
+// INFORMATION BOX
+// --------------------------------------------------
+
+const InfoBox = ({
+  label,
+  value,
+  valueColor,
 }: {
-  type: CareContext['visitType'];
-}) => {
-  return (
-    <View
+  label: string;
+  value: string;
+  valueColor?: string;
+}) => (
+  <View style={styles.infoBox}>
+    <Text style={styles.infoLabel}>{label}</Text>
+
+    <Text
       style={[
-        styles.visitTypeBadge,
-        type === 'Emergency' &&
-          styles.emergencyBadge,
-        type === 'IPD' &&
-          styles.ipdBadge,
+        styles.infoValue,
+        valueColor ? { color: valueColor } : undefined,
       ]}
     >
-      <Text
+      {value}
+    </Text>
+  </View>
+);
+
+// --------------------------------------------------
+// ABDM TIMELINE
+// --------------------------------------------------
+
+type TimelineState = 'completed' | 'pending' | 'failed';
+
+const TimelineItem = ({
+  title,
+  description,
+  date,
+  state,
+  isLast,
+}: {
+  title: string;
+  description: string;
+  date: string;
+  state: TimelineState;
+  isLast: boolean;
+}) => {
+  const color =
+    state === 'completed'
+      ? '#20A36A'
+      : state === 'failed'
+        ? '#DC5555'
+        : '#D99A32';
+
+  const background =
+    state === 'completed'
+      ? '#E6F6ED'
+      : state === 'failed'
+        ? '#FCEAEA'
+        : '#FFF4DF';
+
+  return (
+    <View style={styles.timelineItem}>
+      <View style={styles.timelineTrack}>
+        <View
+          style={[
+            styles.timelineDot,
+            {
+              backgroundColor: background,
+              borderColor: color,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.timelineDotText,
+              { color },
+            ]}
+          >
+            {state === 'completed'
+              ? '✓'
+              : state === 'failed'
+                ? '!'
+                : '•'}
+          </Text>
+        </View>
+
+        {!isLast && (
+          <View style={styles.timelineLine} />
+        )}
+      </View>
+
+      <View
         style={[
-          styles.visitTypeText,
-          type === 'Emergency' &&
-            styles.emergencyText,
+          styles.timelineContent,
+          !isLast && styles.timelineContentSpacing,
         ]}
       >
-        {type}
-      </Text>
+        <View style={styles.timelineTitleRow}>
+          <Text style={styles.timelineTitle}>
+            {title}
+          </Text>
+
+          <View
+            style={[
+              styles.timelineStateBadge,
+              { backgroundColor: background },
+            ]}
+          >
+            <Text
+              style={[
+                styles.timelineStateText,
+                { color },
+              ]}
+            >
+              {state === 'completed'
+                ? 'Completed'
+                : state === 'failed'
+                  ? 'Failed'
+                  : 'In Progress'}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.timelineDescription}>
+          {description}
+        </Text>
+
+        {date ? (
+          <Text style={styles.timelineDate}>
+            ◷ {formatDate(date)}
+          </Text>
+        ) : null}
+      </View>
     </View>
   );
 };
+
+// --------------------------------------------------
+// STATUS BADGE
+// --------------------------------------------------
 
 const StatusBadge = ({
   status,
 }: {
   status: CareContextStatus;
 }) => {
-  const statusConfig = {
-    Linked: {
-      background: '#ECFDF3',
-      text: '#027A48',
-      dot: '#12B76A',
-    },
-
-    Pending: {
-      background: '#FFFAEB',
-      text: '#B54708',
-      dot: '#F79009',
-    },
-
-    Failed: {
-      background: '#FEF3F2',
-      text: '#B42318',
-      dot: '#F04438',
-    },
-  };
-
-  const config = statusConfig[status];
+  const config = STATUS_CONFIG[status];
 
   return (
     <View
       style={[
         styles.statusBadge,
-        {
-          backgroundColor:
-            config.background,
-        },
+        { backgroundColor: config.background },
       ]}
     >
       <View
         style={[
           styles.statusDot,
-          {
-            backgroundColor: config.dot,
-          },
+          { backgroundColor: config.dot },
         ]}
       />
 
       <Text
         style={[
           styles.statusText,
-          {
-            color: config.text,
-          },
+          { color: config.text },
         ]}
       >
         {status}
@@ -576,30 +1016,9 @@ const StatusBadge = ({
   );
 };
 
-const DetailRow = ({
-  icon,
-  label,
-  value,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-}) => {
-  return (
-    <View style={styles.detailRow}>
-      <Text style={styles.detailIcon}>
-        {icon}
-      </Text>
-
-      <Text
-        style={styles.detailValue}
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-    </View>
-  );
-};
+// --------------------------------------------------
+// SUMMARY
+// --------------------------------------------------
 
 const SummaryItem = ({
   value,
@@ -610,17 +1029,25 @@ const SummaryItem = ({
   label: string;
   type: 'linked' | 'pending' | 'failed';
 }) => {
+  const color = {
+    linked: '#16834A',
+    pending: '#D28B27',
+    failed: '#D14343',
+  }[type];
+
   return (
     <View style={styles.summaryItem}>
+      <View
+        style={[
+          styles.summaryIndicator,
+          { backgroundColor: color },
+        ]}
+      />
+
       <Text
         style={[
           styles.summaryValue,
-          type === 'linked' &&
-            styles.linkedSummary,
-          type === 'pending' &&
-            styles.pendingSummary,
-          type === 'failed' &&
-            styles.failedSummary,
+          { color },
         ]}
       >
         {value}
@@ -633,219 +1060,277 @@ const SummaryItem = ({
   );
 };
 
+// --------------------------------------------------
+// FILTER CHIP
+// --------------------------------------------------
+
 const FilterChip = ({
   title,
-  active = false,
+  count,
+  active,
   onPress,
 }: {
   title: string;
-  active?: boolean;
-  onPress?: () => void;
-}) => {
-  return (
-    <Pressable
-      onPress={onPress}
+  count: number;
+  active: boolean;
+  onPress: () => void;
+}) => (
+  <Pressable
+    onPress={onPress}
+    style={[
+      styles.filterChip,
+      active && styles.activeFilterChip,
+    ]}
+  >
+    <Text
       style={[
-        styles.filterChip,
-        active && styles.activeFilterChip,
+        styles.filterText,
+        active && styles.activeFilterText,
+      ]}
+    >
+      {title}
+    </Text>
+
+    <View
+      style={[
+        styles.filterCount,
+        active && styles.activeFilterCount,
       ]}
     >
       <Text
         style={[
-          styles.filterText,
-          active && styles.activeFilterText,
+          styles.filterCountText,
+          active && styles.activeFilterCountText,
         ]}
       >
-        {title}
+        {count}
       </Text>
-    </Pressable>
-  );
-};
+    </View>
+  </Pressable>
+);
+
+// --------------------------------------------------
+// EMPTY STATE
+// --------------------------------------------------
 
 const EmptyState = ({
-  onCreate,
+  description,
 }: {
-  onCreate?: () => void;
-}) => {
-  return (
-    <View style={styles.empty}>
-      <View style={styles.emptyIcon}>
-        <Text style={styles.emptyIconText}>
-          +
-        </Text>
-      </View>
-
-      <Text style={styles.emptyTitle}>
-        No Care Contexts
-      </Text>
-
-      <Text style={styles.emptyDescription}>
-        Create a care context for this
-        patient's visit to share health
-        information with ABDM.
-      </Text>
-
-      <Pressable
-        onPress={onCreate}
-        style={styles.emptyButton}
-      >
-        <Text style={styles.emptyButtonText}>
-          Create Care Context
-        </Text>
-      </Pressable>
+  description: string;
+}) => (
+  <View style={styles.centerState}>
+    <View style={styles.emptyIcon}>
+      <Text style={styles.emptyIconText}>▤</Text>
     </View>
-  );
-};
+
+    <Text style={styles.emptyTitle}>
+      No Care Contexts Found
+    </Text>
+
+    <Text style={styles.emptyDescription}>
+      {description}
+    </Text>
+  </View>
+);
 
 export default CareContexts;
+
+// --------------------------------------------------
+// STYLES
+// --------------------------------------------------
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 10
+    backgroundColor: '#F5F7FB',
+    paddingHorizontal: 14,
+    paddingTop: 14,
   },
 
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-
-  title: { 
-    fontWeight: '700',
-    color: '#101828',
-  },
-
-  subtitle: {
-    marginTop: 3, 
-    color: '#667085',
-  },
-
-  createButton: {
-    height: 38,
-    paddingHorizontal: 13,
-    borderRadius: 9,
-    backgroundColor: '#1565C0',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  createIcon: {
-    color: '#FFFFFF', 
-    lineHeight: 20,
-    marginRight: 4,
-  },
-
-  createText: {
-    color: '#FFFFFF', 
-    fontWeight: '600',
-  },
+  // SUMMARY
 
   summaryContainer: {
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 18,
+    paddingHorizontal: 8,
+    marginBottom: 22,
     borderWidth: 1,
-    borderColor: '#E4E7EC',
-    borderRadius: 8,
-    paddingVertical: 12,
-    marginBottom: 12,
+    borderColor: '#EEF0F4',
+    elevation: 2,
+    shadowColor: '#101828',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
   },
 
   summaryItem: {
     flex: 1,
     alignItems: 'center',
-    borderRightWidth: 1,
-    borderRightColor: '#EAECF0',
   },
 
-  summaryItemLast: {
-    borderRightWidth: 0,
+  summaryIndicator: {
+    width: 7,
+    height: 7,
+    borderRadius: 5,
+    marginBottom: 7,
   },
 
-  summaryValue: { 
-    fontWeight: '700',
-    color: '#101828',
+  summaryValue: {
+    fontSize: 23,
+    fontWeight: '800',
   },
 
   summaryLabel: {
-    marginTop: 2, 
-    color: '#667085',
-    fontWeight: '500',
+    color: '#7B8494',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 4,
   },
 
-  linkedSummary: {
-    color: '#027A48',
+  summaryDivider: {
+    width: 1,
+    height: 42,
+    backgroundColor: '#EEF0F4',
   },
 
-  pendingSummary: {
-    color: '#B54708',
-  },
+  // HEADER
 
-  failedSummary: {
-    color: '#B42318',
-  },
-
-  filterRow: {
+  sectionHeader: {
     flexDirection: 'row',
-    marginBottom: 8,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 15,
+  },
+
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#172033',
+  },
+
+  sectionSubtitle: {
+    fontSize: 12,
+    color: '#8791A2',
+    marginTop: 4,
+  },
+
+  refreshButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E6EAF0',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+
+  refreshIcon: {
+    fontSize: 19,
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
+    marginRight: 5,
+    fontWeight: '700',
+  },
+
+  refreshText: {
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  // FILTERS
+
+  filterContainer: {
+    flexDirection: 'row',
+    marginBottom: 16,
+    gap: 8,
   },
 
   filterChip: {
-    height: 28,
-    paddingHorizontal: 13,
-    borderRadius: 4,
-    backgroundColor: '#F2F4F7',
-    justifyContent: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
-    marginRight: 8,
-    borderWidth: 0.4
+    justifyContent: 'center',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E4E8EF',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    gap: 6,
   },
 
   activeFilterChip: {
-    backgroundColor: '#1565C0',
+    backgroundColor: ERP_COLOR_CODE.ERP_APP_COLOR,
+    borderColor: ERP_COLOR_CODE.ERP_APP_COLOR,
   },
 
-  filterText: { 
-    fontWeight: '500',
+  filterText: {
     color: '#667085',
+    fontSize: 12,
+    fontWeight: '700',
   },
 
   activeFilterText: {
     color: '#FFFFFF',
-    fontWeight: '600',
   },
+
+  filterCount: {
+    minWidth: 19,
+    height: 19,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 10,
+    backgroundColor: '#F0F2F6',
+  },
+
+  activeFilterCount: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
+
+  filterCountText: {
+    color: '#667085',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+
+  activeFilterCountText: {
+    color: '#FFFFFF',
+  },
+
+  // LIST
 
   listContent: {
     paddingBottom: 24,
   },
 
   separator: {
-    height: 10,
+    height: 12,
   },
+
+  // CARD
 
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 8,
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: '#E4E7EC',
-    padding: 14,
-
-    shadowColor: '#101828',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.04,
-    shadowRadius: 5,
-
+    borderColor: '#E9EDF3',
+    padding: 15,
     elevation: 2,
+    shadowColor: '#101828',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.035,
+    shadowRadius: 7,
   },
 
-  cardPressed: {
-    opacity: 0.85,
+  expandedCard: {
+    borderColor: '#C9D8F5',
   },
+
+  cardPressable: {},
 
   cardHeader: {
     flexDirection: 'row',
@@ -853,32 +1338,26 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
 
-  leftSection: {
-    flexDirection: 'row',
+  cardTitleContainer: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     marginRight: 8,
   },
 
   contextIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 8,
-    backgroundColor: '#E8F1FF',
-    justifyContent: 'center',
+    width: 45,
+    height: 45,
+    borderRadius: 13,
+    backgroundColor: '#EAF2FF',
     alignItems: 'center',
-    marginRight: 10,
+    justifyContent: 'center',
+    marginRight: 11,
   },
 
-  ipdContextIcon: {
-    backgroundColor: '#EEF4FF',
-  },
-
-  emergencyContextIcon: {
-    backgroundColor: '#FFF0F0',
-  },
-
-  contextIconText: { 
-    color: '#1565C0',
+  contextIconText: {
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
+    fontSize: 24,
     fontWeight: '700',
   },
 
@@ -886,251 +1365,367 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  referenceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  referenceId: { 
-    fontWeight: '700',
-    color: '#101828',
-    marginRight: 7,
+  referenceId: {
+    color: '#8A94A5',
+    fontSize: 11,
+    fontWeight: '600',
   },
 
   displayName: {
-    marginTop: 4, 
-    color: '#475467',
-    fontWeight: '500',
-     fontSize: 12
-
+    color: '#172033',
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 4,
   },
 
-  visitTypeBadge: {
-    height: 20,
-    paddingHorizontal: 7,
-    borderRadius: 4,
-    backgroundColor: '#E8F1FF',
-    justifyContent: 'center',
-  },
-
-  visitTypeText: { 
-    fontWeight: '700',
-     fontSize: 10,
-    color: '#1565C0',
-  },
-
-  emergencyBadge: {
-    backgroundColor: '#FEF3F2',
-  },
-
-  emergencyText: {
-    color: '#D92D20',
-  },
-
-  ipdBadge: {
-    backgroundColor: '#F2F4F7',
-  },
+  // STATUS
 
   statusBadge: {
-    height: 25,
-    paddingHorizontal: 8,
-    borderRadius: 8,
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: 8,
   },
 
   statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 2,
+    width: 7,
+    height: 7,
+    borderRadius: 5,
     marginRight: 5,
   },
 
-  statusText: { 
-    fontWeight: '600',
-     fontSize: 10
-
+  statusText: {
+    fontSize: 10,
+    fontWeight: '800',
   },
 
-  detailsContainer: {
-    marginTop: 13,
-    paddingTop: 11,
-    borderTopWidth: 1,
-    borderTopColor: '#F2F4F7',
-  },
+  // QUICK INFO
 
-  detailRow: {
+  quickInfo: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 7,
+    justifyContent: 'space-between',
+    marginTop: 15,
+    backgroundColor: '#F7F9FC',
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
   },
 
-  detailIcon: {
-    width: 25, 
+  quickInfoItem: {
+    flex: 1,
   },
 
-  detailLabel: {
-    width: 100, 
-    color: '#98A2B3',
-    fontWeight: '500',
+  quickInfoLabel: {
+    color: '#929BAC',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.6,
   },
 
-  detailValue: {
-    flex: 1, 
-    color: '#475467',
-    fontWeight: '600',
-  },
-
-  documentRow: {
+  quickInfoValue: {
+    color: '#344054',
+    fontSize: 12,
+    fontWeight: '700',
     marginTop: 4,
-    paddingTop: 10,
+  },
+
+  expandIndicator: {
+    width: 29,
+    height: 29,
+    borderRadius: 9,
+    backgroundColor: '#EAF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  expandIndicatorText: {
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
+    fontSize: 20,
+    fontWeight: '600',
+  },
+
+  expandHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+
+  expandHintText: {
+    fontSize: 11,
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
+    fontWeight: '700',
+  },
+
+  expandArrow: {
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
+    fontSize: 15,
+    marginLeft: 5,
+    fontWeight: '800',
+  },
+
+  // EXPANDED DETAILS
+
+  expandedContent: {
     borderTopWidth: 1,
-    borderTopColor: '#F2F4F7',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    borderTopColor: '#E9EDF3',
+    marginTop: 15,
+    paddingTop: 17,
   },
 
-  documentLeft: {
+  expandedSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 14,
   },
 
-  documentIcon: {
-    width: 27,
-    height: 27,
-    borderRadius: 4,
-    backgroundColor: '#EFF8FF',
+  sectionIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#EAF2FF',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 7,
+    marginRight: 10,
   },
 
-  documentIconText: {
-    fontSize: 14,
+  sectionIconText: {
+    fontSize: 16,
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
   },
 
-  documentText: { 
-    fontWeight: '600',
-    color: '#475467',
+  expandedSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#172033',
   },
 
-  dateText: { 
-    color: '#98A2B3',
-     fontSize: 12
-
+  expandedSectionSubtitle: {
+    fontSize: 10,
+    color: '#98A1B1',
+    marginTop: 3,
   },
 
-  footer: {
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#F2F4F7',
+  // DETAILS GRID
+
+  detailsGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 9,
+    marginBottom: 22,
   },
 
-  linkedDate: { 
-    color: '#027A48',
-    fontWeight: '500',
-  },
-
-  pendingInfo: { 
-    color: '#B54708',
-    fontWeight: '500',
-  },
-
-  failedInfo: { 
-    color: '#B42318',
-    fontWeight: '500',
-  },
-
-  actionContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-
-  linkButton: {
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: 4,
-    backgroundColor: '#1565C0',
-    justifyContent: 'center',
-  },
-
-  linkButtonText: { 
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-
-  retryButton: {
-    height: 30,
-    paddingHorizontal: 12,
-    borderRadius: 4,
-    backgroundColor: '#FEF3F2',
-    justifyContent: 'center',
-  },
-
-  retryButtonText: { 
-    color: '#B42318',
-    fontWeight: '600',
-  },
-
-  arrow: {
-    marginLeft: 9, 
-    color: '#98A2B3',
-    fontWeight: '300',
-  },
-
-  emptyContainer: {
+  infoBox: {
+    width: '48%',
     flexGrow: 1,
+    minHeight: 65,
+    backgroundColor: '#F7F9FC',
+    borderWidth: 1,
+    borderColor: '#EDF0F5',
+    borderRadius: 10,
+    padding: 10,
     justifyContent: 'center',
   },
 
-  empty: {
+  infoLabel: {
+    fontSize: 9,
+    color: '#8A94A5',
+    fontWeight: '700',
+  },
+
+  infoValue: {
+    fontSize: 11,
+    color: '#344054',
+    fontWeight: '700',
+    marginTop: 5,
+  },
+
+  // TIMELINE
+
+  timelineHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 28,
+    marginBottom: 17,
+  },
+
+  timelineHeaderIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#EAF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+
+  timelineHeaderIconText: {
+    fontSize: 19,
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
+  },
+
+  timelineContainer: {
+    paddingLeft: 3,
+    marginBottom: 14,
+  },
+
+  timelineItem: {
+    flexDirection: 'row',
+    minHeight: 83,
+  },
+
+  timelineTrack: {
+    width: 29,
+    alignItems: 'center',
+  },
+
+  timelineDot: {
+    width: 25,
+    height: 25,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+
+  timelineDotText: {
+    fontSize: 13,
+    fontWeight: '900',
+  },
+
+  timelineLine: {
+    position: 'absolute',
+    top: 25,
+    bottom: -2,
+    width: 2,
+    backgroundColor: '#E5EAF1',
+  },
+
+  timelineContent: {
+    flex: 1,
+    paddingLeft: 11,
+    paddingBottom: 12,
+  },
+
+  timelineContentSpacing: {
+    marginBottom: 3,
+  },
+
+  timelineTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+
+  timelineTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#344054',
+    flex: 1,
+  },
+
+  timelineStateBadge: {
+    borderRadius: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+  },
+
+  timelineStateText: {
+    fontSize: 9,
+    fontWeight: '800',
+  },
+
+  timelineDescription: {
+    color: '#7B8494',
+    fontSize: 10,
+    lineHeight: 16,
+    marginTop: 5,
+  },
+
+  timelineDate: {
+    color: '#929BAC',
+    fontSize: 10,
+    marginTop: 5,
+  },
+
+  // STATUS FOOTER
+
+  statusFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 11,
+    paddingVertical: 11,
+    borderRadius: 9,
+  },
+
+  statusFooterText: {
+    fontSize: 11,
+    fontWeight: '700',
+    flex: 1,
+  },
+
+  // EMPTY / LOADING
+
+  centerState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 25,
+    paddingBottom: 40,
+  },
+
+  loadingText: {
+    color: '#7B8494',
+    fontSize: 13,
+    marginTop: 12,
   },
 
   emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 30,
-    backgroundColor: '#E8F1FF',
-    justifyContent: 'center',
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: '#EAF2FF',
     alignItems: 'center',
+    justifyContent: 'center',
   },
 
   emptyIconText: {
-    fontSize: 30,
-    color: '#1565C0',
+    fontSize: 31,
+    color: ERP_COLOR_CODE.ERP_APP_COLOR,
+    fontWeight: '700',
   },
 
   emptyTitle: {
-    marginTop: 14, 
-    fontWeight: '700',
-    color: '#101828',
+    fontSize: 16,
+    color: '#172033',
+    fontWeight: '800',
+    marginTop: 17,
+    textAlign: 'center',
   },
 
   emptyDescription: {
-    marginTop: 7, 
-    lineHeight: 18,
+    color: '#8791A2',
+    fontSize: 12,
+    lineHeight: 19,
+    marginTop: 8,
     textAlign: 'center',
-    color: '#667085',
   },
 
-  emptyButton: {
-    marginTop: 16,
-    height: 40,
-    paddingHorizontal: 18,
-    borderRadius: 8,
-    backgroundColor: '#1565C0',
-    justifyContent: 'center',
+  primaryButton: {
+    backgroundColor: ERP_COLOR_CODE.ERP_APP_COLOR,
+    paddingHorizontal: 22,
+    paddingVertical: 11,
+    borderRadius: 10,
+    marginTop: 18,
   },
 
-  emptyButtonText: {
-    color: '#FFFFFF', 
-    fontWeight: '600',
+  primaryButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
   },
 });

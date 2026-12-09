@@ -106,7 +106,7 @@ const LoginForm: React.FC<LoginFormProps> = ({
       }else if (androidVersion >= 10  && Platform.OS !== 'ios'){
          currentFcmToken= fcmToken || (await getMessaging().getToken()) || '';
       } else {
-        currentFcmToken= '';
+        currentFcmToken= fcmToken || (await getMessaging().getToken()) || '';
       }
         
 

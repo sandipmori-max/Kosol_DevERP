@@ -7,6 +7,7 @@ import {
   SafeAreaView,
   View,
   Text,
+  ActivityIndicator,
   StyleSheet,
   TouchableOpacity,
   TextInput,
@@ -31,12 +32,13 @@ import { getLoginVerifyUserPayload, useLoginVerifyUserMutation } from '../../red
 import { useLazyProfileAccountQuery } from '../../redux/api/profileAccountApi';
 import { setRToken, setTToken, setTxnId } from '../../redux/slices/abhaSlice';
 import { useSavePageMutation } from '../../redux/api/savePageApi'; 
+import { getPageListPayload, useGetPageListMutation } from '../../redux/api/getPageList';
 import { useAbhaAddressRequestOtpMutation } from '../../redux/api/abhaAddressLoginApi';
 import { useAbhaAddressVerifyOtpMutation } from '../../redux/api/abhaAddressVerifyApi';
 import { useLazyAbhaProfileQuery } from '../../redux/api/profileByTokenApi';
 import { ERP_COLOR_CODE } from '../../../utils/constants';
-import AccountList from './AccountList';
-import { BASE_URL_API, generateGUID } from '../../utils/helpers';
+import AccountList, { type AbhaAccount } from './AccountList';
+import { BASE_URL_API, generateGUID, getErrorMessage } from '../../utils/helpers';
 import { END_POINTS } from '../../redux/api/end_points';
 import { useCreateSessionMutation } from '../../redux/api/sessionApi';
 import {
@@ -44,12 +46,85 @@ import {
   logAbhaApiResponse,
 } from '../../utils/apiLogging';
 
+const normalizeAbhaAccounts = (value: unknown): AbhaAccount[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const accounts = value.reduce<AbhaAccount[]>((normalized, candidate) => {
+    if (!candidate || typeof candidate !== 'object') {
+      return normalized;
+    }
+
+    const account = candidate as Record<string, unknown>;
+    const abhaNumber =
+      account.ABHANumber ?? account.abhaNumber;
+    if (typeof abhaNumber !== 'string' || !abhaNumber.trim()) {
+      return normalized;
+    }
+
+    const normalizedNumber = abhaNumber.trim();
+    if (
+      normalized.some(
+        existing => existing.ABHANumber.toLowerCase() === normalizedNumber.toLowerCase(),
+      )
+    ) {
+      return normalized;
+    }
+
+    const textValue = (...values: unknown[]) =>
+      values.find((item): item is string => typeof item === 'string' && !!item.trim())?.trim();
+
+    normalized.push({
+      ABHANumber: normalizedNumber,
+      preferredAbhaAddress: textValue(
+        account.preferredAbhaAddress,
+        account.abhaAddress,
+      ),
+      name: textValue(account.name, account.fullName),
+      gender: textValue(account.gender),
+      dob: textValue(account.dob, account.dateOfBirth),
+      status: textValue(account.status),
+      profilePhoto: textValue(account.profilePhoto),
+    });
+
+    return normalized;
+  }, []);
+
+  return accounts;
+};
+
+const matchesAbhaNumber = (selected: string, actual: string): boolean => {
+  const selectedNumber = selected.replace(/[^0-9X]/gi, '').toUpperCase();
+  const actualNumber = actual.replace(/[^0-9X]/gi, '').toUpperCase();
+
+  if (selectedNumber.length !== actualNumber.length) {
+    return false;
+  }
+
+  let comparedDigits = 0;
+  for (let index = 0; index < selectedNumber.length; index += 1) {
+    const selectedDigit = selectedNumber[index];
+    const actualDigit = actualNumber[index];
+    if (selectedDigit === 'X' || actualDigit === 'X') {
+      continue;
+    }
+    if (selectedDigit !== actualDigit) {
+      return false;
+    }
+    comparedDigits += 1;
+  }
+
+  return comparedDigits > 0;
+};
+
 const OtpVerificationScreen = () => {
   const navigation = useNavigation<any>();
   const dispatch = useDispatch()
 
   const [savePage] =
     useSavePageMutation();
+  const [getPageList] = useGetPageListMutation();
 
   const [
     abhaAddressRequestOtp
@@ -68,7 +143,6 @@ const OtpVerificationScreen = () => {
   const txnId = useSelector(
     (state: any) => state.abha.txnId
   );
-  console.log('OTP:----------txnId--------', txnId)
 
   const [loginVerify, { isLoading }] =
     useLoginVerifyMutation();
@@ -76,17 +150,21 @@ const OtpVerificationScreen = () => {
   const [requestOtp] = useRequestOtpMutation();
   const [
     loginVerifyUser,
+    { isLoading: isVerifyingSelectedAccount },
   ] = useLoginVerifyUserMutation();
 
-  const [getProfileAccount,] = useLazyProfileAccountQuery();
+  const [
+    getProfileAccount,
+    { isFetching: isLoadingProfileAccount },
+  ] = useLazyProfileAccountQuery();
   const [
     getAbhaProfile,
   ] = useLazyAbhaProfileQuery();
 
-  const [abhaAccounts, setAbhaAccounts] = useState<any>();
-  const [showAbhaAccount, setShowAbhaAccount] = useState<any>();
-  const [selectedAccount, setSelectedAccount] = useState<any>(null);
-  const [apiAbhaRes, setApiAbhaRes] = useState<any>()
+  const [abhaAccounts, setAbhaAccounts] = useState<AbhaAccount[]>([]);
+  const [showAbhaAccount, setShowAbhaAccount] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState<AbhaAccount | null>(null);
+  const [requiresAccountVerification, setRequiresAccountVerification] = useState(false);
 
   const activeUser = useSelector(
     (state: any) => state.auth.user
@@ -100,11 +178,20 @@ const OtpVerificationScreen = () => {
     otpMethod
   } = route?.params || {};
 
-  console.log("otpMethod", otpMethod)
+  const [otpTxnId, setOtpTxnId] = useState(
+    result?.txnId ?? route?.params?.txnId ?? txnId,
+  );
   const [otp, setOtp] = useState('');
-  const [timer, setTimer] = useState(120);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [isResendingOtp, setIsResendingOtp] = useState(false);
+  const [isContinuingAccount, setIsContinuingAccount] = useState(false);
+  const resendIntervalSeconds = loginType === 'ABHA Address' ? 60 : 120;
+  const [timer, setTimer] = useState(resendIntervalSeconds);
   const [resendCount, setResendCount] = useState(0);
   const inputRef = useRef<TextInput>(null);
+  const otpVerificationInProgress = useRef(false);
+  const otpResendInProgress = useRef(false);
+  const accountContinueInProgress = useRef(false);
 
   const [
     verifyAbhaOtp
@@ -130,130 +217,55 @@ const OtpVerificationScreen = () => {
 
 
   const handleResend = async () => {
+    if (otpVerificationInProgress.current || otpResendInProgress.current) {
+      return;
+    }
+    if (resendCount >= 2 || timer > 0) {
+      return;
+    }
+
+    otpResendInProgress.current = true;
+    setIsResendingOtp(true);
     setOtp('');
-    if (resendCount >= 2) {
-      return;
-    }
-
     setResendCount(prev => prev + 1);
-    if (loginType === 'ABHA Address') {
-      try {
-        await createSession()
-          .unwrap();
-        const result = await abhaAddressRequestOtp(payload).unwrap();
-
-        console.log("result+++++++++++++++", result)
-        showToast(
-          "success",
-          result?.message || "OTP sent successfully"
-        );
-
-        if (otpMethod === 'Aadhaar OTP') {
-          const encryptedOtp =
-            encryptData(
-              loginValue,
-              publicKey,
-            );
-          const res = await verifyAbhaOtp({
-            scope: [
-              "abha-address-login",
-              "aadhaar-verify"
-            ],
-            authData: {
-              authMethods: [
-                "otp"
-              ],
-              otp: {
-                txnId: txnId,
-                otpValue:
-                  encryptedOtp
-              }
-            }
-          }).unwrap();
-
-          console.log("resssssss", res)
-        } else if (otpMethod === 'Mobile OTP') {
-          const encryptedOtp =
-            encryptData(
-              loginValue,
-              publicKey,
-            );
-          const res = await verifyAbhaOtp({
-            scope: [
-              "abha-address-login",
-              "mobile-verify"
-            ],
-            authData: {
-              authMethods: [
-                "otp"
-              ],
-              otp: {
-                txnId: txnId,
-                otpValue:
-                  encryptedOtp
-              }
-            }
-          }).unwrap();
-          console.log("resssssss + + ++ + + + ++ + + + + + + + +", res)
-        }
-        dispatch(hideLoader());
-      } catch (error) {
-        dispatch(hideLoader());
-      }
-      return;
-    }
+    dispatch(showLoader());
     try {
-      dispatch(showLoader());
-      setTimer(120);
       await createSession()
         .unwrap();
-      const encryptedValue =
-        encryptData(
-          loginValue,
-          publicKey,
-        );
-      const payloadPassed = getPayload(
-        loginType === 'Forgot ABHA Number' ? validationMethod : loginType,
-        encryptedValue,
-        txnId,
-      );
-      const result = await requestOtp(payloadPassed).unwrap();
-      console.log("result -------------- ", result)
+
+      const result = loginType === 'ABHA Address'
+        ? await abhaAddressRequestOtp(payload).unwrap()
+        : await requestOtp(
+            getPayload(
+              loginType === 'Forgot ABHA Number' ? validationMethod : loginType,
+              encryptData(loginValue, publicKey),
+              otpTxnId,
+            ),
+          ).unwrap();
+
+      if (!result?.txnId) {
+        throw new Error("ABDM did not return an OTP transaction ID.");
+      }
+      dispatch(setTxnId(result.txnId));
+      setOtpTxnId(result.txnId);
+      setTimer(resendIntervalSeconds);
       showToast(
         "success",
         result?.message || "OTP sent successfully"
       );
-      const payload =
-        getLoginVerifyUserPayload(
-          result?.accounts[0]?.ABHANumber,
-          result?.txnId
-        );
-
-      const response =
-        await loginVerifyUser(
-          payload
-        ).unwrap();
-
-      console.log(response);
-      await dispatch(setTToken(response?.token))
-      //  dispatch(setRToken(response?.refreshToken))
-
-      const res =
-        await getProfileAccount();
-      console.log('res ', res);
-      // navigation.goBack();
-
-    } catch (e) {
-      console.log("Error in resend otp", e)
-      dispatch(hideLoader());
+    } catch (error) {
+      showToast("error", "Could not resend OTP.");
     } finally {
+      otpResendInProgress.current = false;
+      setIsResendingOtp(false);
       dispatch(hideLoader());
     }
-
-
   };
 
-  const getProfileQrCode = async (endpoints: any) => {
+  const getProfileQrCode = async (
+    endpoints: string,
+    profileToken: string | null = xtoken,
+  ) => {
     try {
       const requestUrl = `${BASE_URL_API}${endpoints}`;
       logAbhaApiRequest("GET", requestUrl);
@@ -263,7 +275,7 @@ const OtpVerificationScreen = () => {
           method: "GET",
           headers: {
             Authorization: `Bearer ${token}`,
-            "X-token": `Bearer ${xtoken}`,
+            "X-token": `Bearer ${profileToken}`,
             "REQUEST-ID": generateGUID(),
             "TIMESTAMP": new Date().toISOString(),
           },
@@ -271,6 +283,9 @@ const OtpVerificationScreen = () => {
       );
 
       logAbhaApiResponse("GET", requestUrl, response.status, response.ok);
+      if (!response.ok) {
+        throw new Error("ABHA profile document request failed.");
+      }
 
       const contentType = response.headers.get("content-type");
 
@@ -304,38 +319,60 @@ const OtpVerificationScreen = () => {
 
     } catch (error) {
 
-      console.log(
-        "QR ERROR =>",
-        error
-      );
-
       throw error;
     }
   };
 
   const hanldeAbhaProfile = async () => {
-    dispatch(showLoader())
     if (!selectedAccount) {
       showToast('error', "Abha selection", 'Please selecte profile')
       return;
     }
+    if (accountContinueInProgress.current) {
+      return;
+    }
 
-    console.log("selectedAccountselectedAccountselectedAccount", selectedAccount)
-    await createSession()
-      .unwrap();
-    const responseProfile: any =
-      await getProfileAccount();
+    accountContinueInProgress.current = true;
+    setIsContinuingAccount(true);
+    dispatch(showLoader());
+    try {
+      if (requiresAccountVerification) {
+        const verifiedProfile =
+          await loginVerifyUser(
+            getLoginVerifyUserPayload(
+              selectedAccount.ABHANumber,
+              otpTxnId,
+            ),
+          ).unwrap();
+        if (!verifiedProfile?.token) {
+          throw new Error("ABHA profile login did not return a user token.");
+        }
 
-    const res = responseProfile?.data;
-    const payloadRow = {
+        dispatch(setTToken(verifiedProfile.token));
+      }
+
+      if (loginType === 'ABHA Address' && !xtoken) {
+        throw new Error("ABHA address profile token is missing. Verify the OTP again.");
+      }
+      const res = loginType === 'ABHA Address'
+        ? await getAbhaProfile({ json_web_token: xtoken }).unwrap()
+        : await getProfileAccount(undefined, false).unwrap();
+      const profileAbhaNumber = res?.ABHANumber ?? res?.abhaNumber;
+      if (!profileAbhaNumber) {
+        throw new Error("ABHA profile could not be loaded.");
+      }
+      if (!matchesAbhaNumber(selectedAccount.ABHANumber, profileAbhaNumber)) {
+        throw new Error("The loaded ABHA profile does not match the selected account.");
+      }
+      const payloadRow: Record<string, unknown> = {
       "patientabhaid": "",
-      "abhanumber": res?.ABHANumber,
-      "abhaname": res?.abhaName || res?.name,
+      "abhanumber": profileAbhaNumber,
+      "abhaname": res?.abhaName || res?.abhaAddress || res?.name || res?.fullName,
       "aadharnumber": res?.aadharNumber,
       "firstname": res?.firstName,
       "middlename": res?.middleName,
       "lastname": res?.lastName,
-      "fullname": res?.name,
+      "fullname": res?.name || res?.fullName,
       "dob": `${res?.yearOfBirth}-${res?.monthOfBirth}-${res?.dayOfBirth}`,
       "yearofbirth": res?.yearOfBirth,
       "monthofbirth": res?.monthOfBirth,
@@ -348,7 +385,7 @@ const OtpVerificationScreen = () => {
       "districtname": res?.districtName,
       "districtcode": res?.districtCode,
       "subdistrictname": res?.subdistrictName,
-      "pincode": res?.pincode,
+      "pincode": res?.pincode || res?.pinCode,
       "preferredabhaaddress": res?.preferredAbhaAddress,
       "photo": res?.photo,
       "profilephoto": `profilephoto.jpeg;data:image/jpeg;base64,${res?.profilePhoto}`,
@@ -377,23 +414,25 @@ const OtpVerificationScreen = () => {
     }
 
     try {
-      const qrResponse = await getProfileQrCode(END_POINTS.profileQrCode);
+      const qrResponse = await getProfileQrCode(
+        loginType === 'ABHA Address'
+          ? END_POINTS.phrProfileQrCode
+          : END_POINTS.profileQrCode,
+      );
       payloadRow.qrcode = `qrCode.jpeg; ${qrResponse}`;
     } catch (error) {
-      console.log(
-        "QR API FAILED =>",
-        error
-      );
+      showToast("error", "Could not load ABHA QR code.");
     }
 
     try {
-      const qrResponse = await getProfileQrCode(END_POINTS.profileAbhaCard);
+      const qrResponse = await getProfileQrCode(
+        loginType === 'ABHA Address'
+          ? END_POINTS.phrProfileCard
+          : END_POINTS.profileAbhaCard,
+      );
       payloadRow.abhacard = `abhaCard.jpeg; ${qrResponse}`;
     } catch (error) {
-      console.log(
-        "QR API FAILED =>",
-        error
-      );
+      showToast("error", "Could not load ABHA card.");
     }
 
     const payloadData = {
@@ -402,19 +441,39 @@ const OtpVerificationScreen = () => {
       data: JSON.stringify(payloadRow),
     };
     const resAbha = await savePage(payloadData).unwrap();
-    console.log("resAbha1", resAbha)
-    if (resAbha?.success !== '0' || resAbha?.success !== 0) {
+    if (resAbha?.success !== 0) {
+
       showToast(
         "success",
         resAbha?.message
       );
-      dispatch(hideLoader())
-      navigation.goBack();
+    navigation.goBack();
+    return;
+    } else {
+      throw new Error(
+        resAbha?.message || "The ABHA profile could not be saved.",
+      );
+    }
+    } catch (error) {
+      showToast(
+        "error",
+        "ABHA Profile Failed",
+        error instanceof Error ? error.message : "The ABHA profile could not be saved.",
+      );
+    } finally {
+      accountContinueInProgress.current = false;
+      setIsContinuingAccount(false);
+      dispatch(hideLoader());
     }
   }
+
+  const showAccountSelection = (accounts: AbhaAccount[]) => {
+    setAbhaAccounts(accounts);
+    setSelectedAccount(null);
+    setShowAbhaAccount(true);
+  };
+
   const handleVerify = async () => {
-    dispatch(showLoader())
-    console.log("handleVerifyhandleVerifyhandleVerifyhandleVerify", loginValue, loginType, otpMethod)
     if (otp.length !== 6) {
       showToast(
         "error",
@@ -422,7 +481,20 @@ const OtpVerificationScreen = () => {
       );
       return;
     }
+    if (!otpTxnId) {
+      showToast(
+        "error",
+        "OTP transaction is missing. Please request a new OTP.",
+      );
+      return;
+    }
+    if (otpVerificationInProgress.current) {
+      return;
+    }
 
+    otpVerificationInProgress.current = true;
+    setIsVerifyingOtp(true);
+    dispatch(showLoader());
     if (loginType === 'ABHA Address') {
       try {
         if (otpMethod === 'Aadhaar OTP') {
@@ -443,48 +515,33 @@ const OtpVerificationScreen = () => {
                 "otp"
               ],
               otp: {
-                txnId: txnId,
+                txnId: otpTxnId,
                 otpValue:
                   encryptedOtp
               }
             }
           }).unwrap();
 
-          console.log("responseresponseresponseresponseresponse", response)
-
           if (response?.authResult === 'success') {
+            if (!response?.tokens?.token) {
+              throw new Error("ABHA address login did not return a profile token.");
+            }
             dispatch(setTToken(response?.tokens.token))
 
-            dispatch(setTxnId(response?.txnId))
+            if (response?.txnId) {
+              dispatch(setTxnId(response.txnId));
+              setOtpTxnId(response.txnId);
+            }
             showToast(
               "success",
               response?.message || "Verification successful"
             );
 
-            //               try {
-            //   const r1 = await fetch(
-            //     `${BASE_URL_API}${END_POINTS.profileQrCode}`,
-            //     {
-            //       method: "GET",
-            //       headers: {
-            //         "X-token": `Bearer ${response?.tokens?.token}`,
-            //         Authorization: `Bearer ${token}`,
-            //         "REQUEST-ID": generateGUID(),
-            //         TIMESTAMP: new Date().toISOString(),
-            //       },
-            //     }
-            //   );
-
-            //   console.log("Status =>", r1.status);
-            //   console.log("OK =>", r1.ok);
-
-            //   const body = await r1.text();
-            //   console.log("Body =>", body);
-
-            // } catch (error) {
-            //   console.log("Fetch Error =>", error);
-            // }
-
+            const accounts = normalizeAbhaAccounts(response?.users);
+            if (accounts.length > 1) {
+              showAccountSelection(accounts);
+              return;
+            }
             const responseProfile: any = await getAbhaProfile({
               json_web_token: response?.tokens?.token,
             }).unwrap();
@@ -492,17 +549,24 @@ const OtpVerificationScreen = () => {
 
 
             const res = responseProfile;
+            const profileAbhaNumber = res?.ABHANumber ?? res?.abhaNumber;
+            if (
+              accounts.length === 1 &&
+              profileAbhaNumber &&
+              !matchesAbhaNumber(accounts[0].ABHANumber, profileAbhaNumber)
+            ) {
+              throw new Error("The loaded ABHA profile does not match the verified account.");
+            }
 
-            console.log("responseProfileresponseProfileresponseProfileresponseProfile", responseProfile)
-            const payloadRow = {
+            const payloadRow: Record<string, unknown> = {
               "patientabhaid": "",
-              "abhanumber": res?.abhaNumber,
-              "abhaname": res?.abhaAddress || res?.name,
+              "abhanumber": profileAbhaNumber,
+              "abhaname": res?.abhaAddress || res?.name || res?.fullName,
               "aadharnumber": res?.aadharNumber,
               "firstname": res?.firstName,
               "middlename": res?.middleName,
               "lastname": res?.lastName,
-              "fullname": res?.name,
+              "fullname": res?.name || res?.fullName,
               "dob": `${res?.yearOfBirth}-${res?.monthOfBirth}-${res?.dayOfBirth}`,
               "yearofbirth": res?.yearOfBirth,
               "monthofbirth": res?.monthOfBirth,
@@ -515,7 +579,7 @@ const OtpVerificationScreen = () => {
               "districtname": res?.districtName,
               "districtcode": res?.districtCode,
               "subdistrictname": res?.subdistrictName,
-              "pincode": res?.pincode,
+              "pincode": res?.pincode || res?.pinCode,
               "preferredabhaaddress": res?.preferredAbhaAddress,
               "photo": res?.photo,
               "profilephoto": `profilephoto.jpeg;data:image/jpeg;base64,${res?.profilePhoto}`,
@@ -545,23 +609,23 @@ const OtpVerificationScreen = () => {
             }
 
             try {
-              const qrResponse = await getProfileQrCode(END_POINTS.profileQrCode);
+              const qrResponse = await getProfileQrCode(
+                END_POINTS.phrProfileQrCode,
+                response.tokens.token,
+              );
               payloadRow.qrcode = `qrCode.jpeg; ${qrResponse}`;
             } catch (error) {
-              console.log(
-                "QR API FAILED =>",
-                error
-              );
+              showToast("error", "Could not load ABHA QR code.");
             }
 
             try {
-              const qrResponse = await getProfileQrCode(END_POINTS.profileAbhaCard);
+              const qrResponse = await getProfileQrCode(
+                END_POINTS.phrProfileCard,
+                response.tokens.token,
+              );
               payloadRow.abhacard = `abhaCard.jpeg; ${qrResponse}`;
             } catch (error) {
-              console.log(
-                "QR API FAILED =>",
-                error
-              );
+              showToast("error", "Could not load ABHA card.");
             }
             const payloadData = {
               token: activeUser?.token,
@@ -569,17 +633,18 @@ const OtpVerificationScreen = () => {
               data: JSON.stringify(payloadRow),
             };
 
-            console.log("payloadData-----------", payloadData)
-
-
             const resAbha = await savePage(payloadData).unwrap();
-            console.log("resAbha13", resAbha)
-            if (resAbha?.success !== '0' || resAbha?.success !== 0) {
+            if (resAbha?.success === 1) {
               showToast(
                 "success",
                 resAbha?.message
               );
               navigation.goBack();
+              return;
+            } else {
+              throw new Error(
+                resAbha?.message || "The ABHA profile could not be saved.",
+              );
             }
 
           } else {
@@ -607,7 +672,7 @@ const OtpVerificationScreen = () => {
                 "otp"
               ],
               otp: {
-                txnId: txnId,
+                txnId: otpTxnId,
                 otpValue:
                   encryptedOtp
               }
@@ -615,29 +680,48 @@ const OtpVerificationScreen = () => {
           }).unwrap();
 
           if (response?.authResult === 'success') {
+            if (!response?.tokens?.token) {
+              throw new Error("ABHA address login did not return a profile token.");
+            }
             showToast(
               "success",
               response?.message || "Verification successful"
             );
             dispatch(setTToken(response?.tokens.token))
-            dispatch(setTxnId(response?.txnId))
+            if (response?.txnId) {
+              dispatch(setTxnId(response.txnId));
+              setOtpTxnId(response.txnId);
+            }
 
+            const accounts = normalizeAbhaAccounts(response?.users);
+            if (accounts.length > 1) {
+              showAccountSelection(accounts);
+              return;
+            }
             const responseProfile: any =
               await getAbhaProfile({
                 json_web_token: response?.tokens?.token,
               }).unwrap();
 
             const res = responseProfile;
+            const profileAbhaNumber = res?.ABHANumber ?? res?.abhaNumber;
+            if (
+              accounts.length === 1 &&
+              profileAbhaNumber &&
+              !matchesAbhaNumber(accounts[0].ABHANumber, profileAbhaNumber)
+            ) {
+              throw new Error("The loaded ABHA profile does not match the verified account.");
+            }
 
-            const payloadRow = {
+            const payloadRow: Record<string, unknown> = {
               "patientabhaid": "",
-              "abhanumber": res?.abhaNumber,
-              "abhaname": res?.abhaAddress || res?.name,
+              "abhanumber": profileAbhaNumber,
+              "abhaname": res?.abhaAddress || res?.name || res?.fullName,
               "aadharnumber": res?.aadharNumber,
               "firstname": res?.firstName,
               "middlename": res?.middleName,
               "lastname": res?.lastName,
-              "fullname": res?.name,
+              "fullname": res?.name || res?.fullName,
               "dob": `${res?.yearOfBirth}-${res?.monthOfBirth}-${res?.dayOfBirth}`,
               "yearofbirth": res?.yearOfBirth,
               "monthofbirth": res?.monthOfBirth,
@@ -650,7 +734,7 @@ const OtpVerificationScreen = () => {
               "districtname": res?.districtName,
               "districtcode": res?.districtCode,
               "subdistrictname": res?.subdistrictName,
-              "pincode": res?.pincode,
+              "pincode": res?.pincode || res?.pinCode,
               "preferredabhaaddress": res?.preferredAbhaAddress,
               "photo": res?.photo,
               "profilephoto": `profilephoto.jpeg;data:image/jpeg;base64,${res?.profilePhoto}`,
@@ -680,23 +764,23 @@ const OtpVerificationScreen = () => {
             }
 
             try {
-              const qrResponse = await getProfileQrCode(END_POINTS.profileQrCode);
+              const qrResponse = await getProfileQrCode(
+                END_POINTS.phrProfileQrCode,
+                response.tokens.token,
+              );
               payloadRow.qrcode = `qrCode.jpeg; ${qrResponse}`;
             } catch (error) {
-              console.log(
-                "QR API FAILED =>",
-                error
-              );
+              showToast("error", "Could not load ABHA QR code.");
             }
 
             try {
-              const qrResponse = await getProfileQrCode(END_POINTS.profileAbhaCard);
+              const qrResponse = await getProfileQrCode(
+                END_POINTS.phrProfileCard,
+                response.tokens.token,
+              );
               payloadRow.abhacard = `abhaCard.jpeg; ${qrResponse}`;
             } catch (error) {
-              console.log(
-                "QR API FAILED =>",
-                error
-              );
+              showToast("error", "Could not load ABHA card.");
             }
 
             const payloadData = {
@@ -705,13 +789,17 @@ const OtpVerificationScreen = () => {
               data: JSON.stringify(payloadRow),
             };
             const resAbha = await savePage(payloadData).unwrap();
-            console.log("resAbha12", resAbha)
-            if (resAbha?.success !== '0' || resAbha?.success !== 0) {
+            if (resAbha?.success !== 0 ) {
               showToast(
                 "success",
                 resAbha?.message
               );
               navigation.goBack();
+              return;
+            } else {
+              throw new Error(
+                resAbha?.message || "The ABHA profile could not be saved.",
+              );
             }
 
 
@@ -721,16 +809,25 @@ const OtpVerificationScreen = () => {
               response?.message || "Invalid OTP"
             );
           }
+        } else {
+          throw new Error("Select an OTP method available for this ABHA address.");
         }
-        dispatch(hideLoader());
       } catch (error) {
+        console.error("ABHA address login failed:", error);
+        showToast(
+          "error",
+          "ABHA address login failed",
+          getErrorMessage(error),
+        );
+      } finally {
+        otpVerificationInProgress.current = false;
+        setIsVerifyingOtp(false);
         dispatch(hideLoader());
       }
       return;
     }
 
     try {
-      console.log('OTP:------------------', otp, txnId);
       await createSession()
         .unwrap();
       const encryptedValue =
@@ -742,26 +839,42 @@ const OtpVerificationScreen = () => {
       const payload =
         getLoginVerifyPayload(
           loginType,
-          txnId,
+          otpTxnId,
           encryptedValue
         );
-
-      console.log("payload + ++ + + ++ + ", payload)
 
       const response =
         await loginVerify(payload).unwrap();
 
-      console.log("response + + ++ + + + + ++ ", response)
       if (response?.authResult === 'success') {
+        const loginToken = response?.token ?? response?.tokens?.token;
+        const refreshToken =
+          response?.refreshToken ?? response?.tokens?.refreshToken;
+        if (!loginToken) {
+          throw new Error("ABDM did not return an ABHA login token.");
+        }
         showToast(
           "success",
           response?.message || "Verification successful"
         );
-        dispatch(setTToken(response?.token))
+        dispatch(setTToken(loginToken));
+        setRequiresAccountVerification(!refreshToken);
+        if (response?.txnId) {
+          dispatch(setTxnId(response.txnId));
+          setOtpTxnId(response.txnId);
+        }
         // dispatch(setRToken(response?.refreshToken))
-        setShowAbhaAccount(true)
-        setAbhaAccounts(response?.accounts)
-        setApiAbhaRes(response)
+        const accounts = normalizeAbhaAccounts(
+          response?.accounts ?? response?.users,
+        );
+        if (!accounts.length) {
+          showToast(
+            "error",
+            "No ABHA accounts were returned for this login.",
+          );
+          return;
+        }
+        showAccountSelection(accounts);
         return;
 
       } else {
@@ -773,9 +886,14 @@ const OtpVerificationScreen = () => {
     }
 
     catch (e) {
-      console.log("Error in handleVerify", e)
-      dispatch(hideLoader());
+      showToast(
+        "error",
+        "Verification Failed",
+        getErrorMessage(e),
+      );
     } finally {
+      otpVerificationInProgress.current = false;
+      setIsVerifyingOtp(false);
       dispatch(hideLoader());
       // setTimeout(() => {
       //   navigation.goBack();
@@ -850,6 +968,11 @@ const OtpVerificationScreen = () => {
       ]),
     ).start();
   }, [otp.length]);
+
+  const isContinueDisabled = showAbhaAccount
+    ? !selectedAccount || isVerifyingSelectedAccount || isLoadingProfileAccount || isContinuingAccount
+    : otp.length !== 6 || isLoading || isVerifyingOtp;
+
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
@@ -1014,24 +1137,30 @@ const OtpVerificationScreen = () => {
               <TouchableOpacity
                 disabled={
                   timer > 0 ||
-                  resendCount >= 2
+                  resendCount >= 2 ||
+                  isVerifyingOtp ||
+                  isResendingOtp
                 }
                 onPress={
                   handleResend
                 }
               >
-                <Text
-                  style={[
-                    styles.resendText,
-                    (timer > 0 || resendCount >= 2) && {
-                      opacity: 0.4,
-                    }
-                  ]}
-                >
-                  {resendCount >= 2
-                    ? 'Resend limit reached'
-                    : 'Resend OTP'}
-                </Text>
+                {isResendingOtp ? (
+                  <ActivityIndicator size="small" color="#1565C0" />
+                ) : (
+                  <Text
+                    style={[
+                      styles.resendText,
+                      (timer > 0 || resendCount >= 2 || isVerifyingOtp) && {
+                        opacity: 0.4,
+                      }
+                    ]}
+                  >
+                    {resendCount >= 2
+                      ? 'Resend limit reached'
+                      : 'Resend OTP'}
+                  </Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -1046,9 +1175,7 @@ const OtpVerificationScreen = () => {
           }
         >
           <TouchableOpacity
-            disabled={
-              otp.length !== 6
-            }
+            disabled={isContinueDisabled}
             onPress={
               () => {
                 if (showAbhaAccount) {
@@ -1063,21 +1190,27 @@ const OtpVerificationScreen = () => {
               {
                 backgroundColor: ERP_COLOR_CODE.ERP_APP_COLOR
               },
-              otp.length !== 6 && {
+              isContinueDisabled && {
                 opacity: 0.5,
               },
             ]}
           >
-            <Text
-              style={
-                styles.verifyText
-              }
-            >
-              {
-                showAbhaAccount ? 'Continue' : 'Verify OTP'
-              }
-
-            </Text>
+            {isVerifyingOtp || isContinuingAccount ? (
+              <View style={styles.verifyingContent}>
+                <ActivityIndicator size="small" color="#FFFFFF" />
+                <Text style={styles.verifyText}>
+                  {isVerifyingOtp ? 'Verifying OTP...' : 'Loading account...'}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.verifyText}>
+                {showAbhaAccount
+                  ? isVerifyingSelectedAccount || isLoadingProfileAccount
+                    ? 'Loading...'
+                    : 'Continue'
+                  : 'Verify OTP'}
+              </Text>
+            )}
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -1259,5 +1392,10 @@ const styles =
       color: '#FFF',
       fontSize: 18,
       fontWeight: '700',
+    },
+    verifyingContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
     },
   });

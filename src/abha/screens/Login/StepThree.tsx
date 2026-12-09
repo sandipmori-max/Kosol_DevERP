@@ -9,6 +9,7 @@ import { isStrictIndianMobile, isValidEmail } from '../../utils/helpers';
 import { useDispatch } from 'react-redux';
 import { hideLoader, showLoader } from '../../redux/slices/loaderSlice';
 import MaterialIcons from '@react-native-vector-icons/material-icons';
+import { getErrorMessage } from '../../utils/helpers';
 
 const StepThree = ({
   requestEmailVerificationLink,
@@ -19,7 +20,7 @@ const StepThree = ({
   setStepThree,
   loginType,
   publicKey,
-  txnId, enrollmentRequestOtp, getEmailVerificationLinkPayload,
+  txnId, onTxnIdChange, enrollmentRequestOtp, getEmailVerificationLinkPayload,
   setValidationErrors,
   setShowValidationSheet,
 mobileNumer }: any) => {
@@ -82,11 +83,10 @@ mobileNumer }: any) => {
                   await enrollmentRequestOtp(
                     payload
                   ).unwrap();
-
-                console.log(
-                  "Mobile OTP Response =>",
-                  result
-                );
+                if (!result?.txnId) {
+                  throw new Error("ABDM did not return an OTP transaction ID.");
+                }
+                onTxnIdChange(result.txnId);
 
                 setStepThree({
                   ...stepThree,
@@ -94,7 +94,7 @@ mobileNumer }: any) => {
                   mobileTitle: result?.message
                 });
               } catch (error) {
-                dispatch(hideLoader());
+                showToast("error", "Could not request mobile OTP", getErrorMessage(error));
               } finally {
                 dispatch(hideLoader());
               }
@@ -121,7 +121,6 @@ mobileNumer }: any) => {
                 title='Confirm OTP'
                 subTitle={stepThree.mobileTitle}
                 handleOTPReSendCalled={async () => {
-                  console.log("handleOTPReSendCalled")
                   try {
                     dispatch(showLoader());
                     const encryptedValue =
@@ -141,13 +140,17 @@ mobileNumer }: any) => {
                       await enrollmentRequestOtp(
                         payload
                       ).unwrap();
-
-                    console.log(
-                      "Mobile OTP Response =>",
-                      result
-                    );
+                    if (!result?.txnId) {
+                      throw new Error("ABDM did not return an OTP transaction ID.");
+                    }
+                    onTxnIdChange(result.txnId);
+                    setStepThree((previous: typeof stepThree) => ({
+                      ...previous,
+                      mobileTitle: result.message || previous.mobileTitle,
+                      stepThreeMobileOTP: "",
+                    }));
                   } catch (error) {
-                    dispatch(hideLoader());
+                    showToast("error", "Could not resend mobile OTP", getErrorMessage(error));
                   } finally {
                     dispatch(hideLoader());
                   }
@@ -185,13 +188,11 @@ mobileNumer }: any) => {
                           await requestEmailVerificationLink(
                             payload
                           ).unwrap();
-
-                        console.log(
-                          "EMAIL LINK RESULT =>",
-                          result
-                        );
+                        showToast("success", result?.message || "Email verification link sent.");
                       } catch (error) {
-                        dispatch(hideLoader())
+                        showToast("error", "Could not send verification email", getErrorMessage(error));
+                      } finally {
+                        dispatch(hideLoader());
                       }
 
                     }} />
@@ -274,21 +275,24 @@ mobileNumer }: any) => {
                               payload
                             ).unwrap();
 
-                          console.log(
-                            "EMAIL LINK RESULT =>",
-                            result
-                          );
+                          showToast("success", result?.message || "Email verification link sent.");
                           const response =
                             await enrolSuggestion({
                               txnId,
                             }).unwrap();
-                          setAbhaSuggestionList(response.abhaAddressList)
+                          if (response?.txnId) {
+                            onTxnIdChange(response.txnId);
+                          }
+                          if (!Array.isArray(response?.abhaAddressList) || !response.abhaAddressList.length) {
+                            throw new Error("ABDM did not return any ABHA address suggestions.");
+                          }
+                          setAbhaSuggestionList(response.abhaAddressList);
+                          setCurrentStep(4);
                         } catch (error) {
-                          dispatch(hideLoader())
+                          showToast("error", "Could not continue ABHA creation", getErrorMessage(error));
                         } finally {
                            dispatch(hideLoader());
                         }
-                        setCurrentStep(4)
                       }}
                     >
                       <Text style={{

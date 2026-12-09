@@ -21,8 +21,8 @@ android {
         applicationId "com.kosol"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 60
-        versionName "1.6.0"
+        versionCode 66
+        versionName "1.6.6"
     }
     signingConfigs {
         debug {

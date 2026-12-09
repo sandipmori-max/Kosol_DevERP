@@ -25,18 +25,14 @@ export const profileAccountApi =
             const state = _api.getState() as RootState;
             const xtoken = state.abha?.tToken;
 
-
-              console.log(
-              "========== PROFILE ACCOUNTxtokenxtokenxtokenxtokenxtokenxtokenxtoken ==========", xtoken
-            );
-            console.log(
-              "Request URL =>",
-              END_POINTS.profileAccount
-            );
-
-            console.log(
-              "Request Method => GET"
-            );
+            if (!xtoken) {
+              return {
+                error: {
+                  status: "CUSTOM_ERROR",
+                  error: "ABHA profile token is missing. Verify the OTP again.",
+                },
+              };
+            }
 
             // MOCK RESPONSE
             if (
@@ -119,20 +115,7 @@ export const profileAccountApi =
             }
           ) {
             try {
-              const result =
-                await queryFulfilled;
-
-              console.log(
-                "========== PROFILE ACCOUNT RESPONSE =========="
-              );
-
-              console.log(
-                JSON.stringify(
-                  result.data,
-                  null,
-                  2
-                )
-              );
+              await queryFulfilled;
             } catch (
             error: any
             ) {
@@ -144,13 +127,6 @@ export const profileAccountApi =
                 )
               );
 
-              console.log(
-                "========== PROFILE ACCOUNT ERROR =========="
-              );
-
-              console.log(
-                error
-              );
             }
           },
         }),

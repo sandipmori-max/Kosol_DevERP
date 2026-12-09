@@ -27,31 +27,8 @@ export const abhaSearchApi =
                         baseQuery
                     ) {
 
-                        console.log(
-                            "========== ABHA SEARCH =========="
-                        );
-
-
-                        console.log(
-                            "Request URL =>",
-                            END_POINTS.searchAbhaAddress
-                        );
-
-
-                        console.log(
-                            "Request Body =>",
-                            JSON.stringify(body, null, 2)
-                        );
-
-
                         // MOCK RESPONSE
                         if (MOCK_SEARCH_ABHA_ADDRESS) {
-
-                            console.log(
-                                "========== MOCK ABHA SEARCH RESPONSE =========="
-                            );
-
-
                             if (
                                 body.abhaAddress === "Sandip@abdm"
                             ) {
@@ -124,47 +101,14 @@ export const abhaSearchApi =
 
 
                     async onQueryStarted(
-                        arg,
+                        _arg,
                         {
                             queryFulfilled,
                         }
                     ) {
-
-
                         try {
-
-
-                            const result =
-                                await queryFulfilled;
-
-
-                            console.log(
-                                "========== ABHA SEARCH RESPONSE =========="
-                            );
-
-
-                            console.log(
-                                JSON.stringify(
-                                    result.data,
-                                    null,
-                                    2
-                                )
-                            );
-
-
+                            await queryFulfilled;
                         } catch (error: any) {
-
-
-                            console.log(
-                                "========== ABHA SEARCH ERROR =========="
-                            );
-
-
-                            console.log(
-                                error
-                            );
-
-
                             showToast(
                                 "error",
                                 "ABHA Search Failed",

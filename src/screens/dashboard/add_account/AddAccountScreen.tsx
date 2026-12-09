@@ -257,7 +257,7 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
       } else if (androidVersion >= 10 && Platform.OS !== 'ios') {
         currentFcmToken = fcmToken || (await getMessaging().getToken())
       } else {
-        currentFcmToken = fcmToken || (await getMessaging().getToken()) || '';
+        currentFcmToken =  '';
       }
 
       const loginResult = await loginWithERP(() =>
@@ -280,7 +280,7 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
         await validateCompanyCode(() =>
           DevERPService.validateCompanyCode(user?.company_code),
         );
-        const currentFcmToken = (await getMessaging().getToken());
+        const currentFcmToken = Platform.OS === "android" ? await getMessaging().getToken() : '';
         const loginResult = await loginWithERP(() =>
           DevERPService.loginToERP({
             user: user?.username,
@@ -519,13 +519,12 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
                   >
                     <Formik
                       initialValues={{
-                        company_code: user?.company_code?.toLowerCase()?.includes("gayatrirubtech")
-                          ? 'gayatrirubtech'
-                          : user?.company_code?.toLowerCase()?.includes("oeuvre01")
-                            ? 'oeuvre01'
-                            : user?.company_code?.toLowerCase()?.includes("hcspl2024")
-                              ? 'hcspl2024'
-                              : "", user: "",
+                       company_code: user?.company_code?.toLowerCase()?.includes("gayatrirubtech")
+                            ? "gayatrirubtech"
+                            : user?.company_code?.toLowerCase()?.includes("oeuvre01")
+                              ? "oeuvre01"
+                              : "",
+                          user: "",
                         password: "",
                       }}
                       validationSchema={erpAddAccountValidationSchema(t)}
@@ -546,8 +545,7 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
                             {
                               (
                                 !user?.company_code?.toLowerCase()?.includes("gayatrirubtech") &&
-                                !user?.company_code?.toLowerCase()?.includes("oeuvre01") &&
-                                !user?.company_code?.toLowerCase()?.includes("hcspl2024")
+                                !user?.company_code?.toLowerCase()?.includes("oeuvre01")  
                               ) && <View style={styles.inputContainer}>
                                 <Text
                                   style={[
@@ -944,13 +942,12 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
 
                           <Formik
                             initialValues={{
-                              company_code: user?.company_code?.toLowerCase()?.includes("gayatrirubtech")
-                                ? 'gayatrirubtech'
+                             company_code: user?.company_code?.toLowerCase()?.includes("gayatrirubtech")
+                                ? "gayatrirubtech"
                                 : user?.company_code?.toLowerCase()?.includes("oeuvre01")
-                                  ? 'oeuvre01'
-                                  : user?.company_code?.toLowerCase()?.includes("hcspl2024")
-                                    ? 'hcspl2024'
-                                    : "", user: "",
+                                  ? "oeuvre01"
+                                  : "",
+                              user: "",
                               password: "",
                             }}
                             validationSchema={erpAddAccountValidationSchema(
@@ -974,8 +971,7 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
                                   {
                                     (
                                       !user?.company_code?.toLowerCase()?.includes("gayatrirubtech") &&
-                                      !user?.company_code?.toLowerCase()?.includes("oeuvre01") &&
-                                      !user?.company_code?.toLowerCase()?.includes("hcspl2024")
+                                      !user?.company_code?.toLowerCase()?.includes("oeuvre01") 
                                     ) && <View style={styles.inputContainer}>
                                       <Text
                                         style={[
@@ -1353,7 +1349,7 @@ const AddAccountScreen: React.FC<AddAccountScreenProps> = ({
               DevERPService.validateCompanyCode(user?.company_code),
             );
 
-            const currentFcmToken =  fcmToken || (await getMessaging().getToken());
+            const currentFcmToken =  Platform.OS === "android" ? await getMessaging().getToken() : '';
 
             const loginResult = await loginWithERP(() =>
               DevERPService.loginToERP({

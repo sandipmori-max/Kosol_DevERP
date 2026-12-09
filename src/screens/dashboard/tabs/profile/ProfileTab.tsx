@@ -204,7 +204,7 @@ const ProfileTab = () => {
               <View style={{ width: "50%" }}>
                 <Animated.View
                   style={{
-                    marginTop: 18,
+                    marginTop: 8,
                     opacity: accountAnim,
                     transform: [
                       {

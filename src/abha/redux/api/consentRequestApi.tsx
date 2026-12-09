@@ -60,11 +60,91 @@ export interface ConsentRequestResult {
   status: "PENDING";
 }
 
+export interface ConsentRequestErpMetadata {
+  patientReference: string;
+  abhaNumber: string;
+  hipId: string;
+  purposeCode: string;
+  purposeText: string;
+  hiTypes: string[];
+  accessMode: string;
+  dateFrom: string;
+  dateTo: string;
+  dataEraseAt: string;
+  frequencyUnit: string;
+  frequencyValue: string;
+  frequencyRepeats: string;
+}
+
+interface ConsentRequestMutationArgs {
+  payload: ConsentRequestPayload;
+  erpToken: string;
+  erpMetadata: ConsentRequestErpMetadata;
+}
+
 export interface ConsentRequestStatusResult {
   status: "PENDING" | "REQUESTED" | "GRANTED" | "DENIED" | "EXPIRED" | "REVOKED" | "FAILED";
   consentRequestId?: string;
   consentArtefactIds: string[];
   error?: string;
+}
+
+export interface FhirResource {
+  resourceType?: string;
+  title?: string;
+  description?: string;
+  date?: string;
+  authoredOn?: string;
+  effectiveDateTime?: string;
+  content?: { attachment?: FhirAttachment }[];
+  presentedForm?: FhirAttachment[];
+  entry?: { resource?: FhirResource }[];
+  code?: {
+    text?: string;
+    coding?: { display?: string }[];
+  };
+  valueString?: string;
+  valueQuantity?: { value?: number; unit?: string };
+}
+
+export interface FhirAttachment {
+  contentType?: string;
+  title?: string;
+  url?: string;
+  data?: string;
+  size?: number;
+  creation?: string;
+}
+
+export type FhirBundle = FhirResource;
+
+export interface ConsentDataFetchResult {
+  status:
+    | "FETCHING_CONSENT"
+    | "REQUESTING_DATA"
+    | "RECEIVING"
+    | "PERSISTING"
+    | "COMPLETED"
+    | "FAILED"
+    | "REVOKED";
+  error?: string;
+  consent?: {
+    consentId: string;
+    patientId: string;
+    hipId: string;
+    hiuId: string;
+    hiTypes: string[];
+    accessMode: string;
+    from: string;
+    to: string;
+    dataEraseAt?: string;
+  };
+  records: FhirBundle[];
+}
+
+export interface ConsentDataFetchRequest {
+  pollId: string;
+  consentArtefactId: string;
 }
 
 interface CallbackApiResponse<T> {
@@ -75,6 +155,7 @@ interface CallbackApiResponse<T> {
 interface CallbackApiMessage {
   message?: string;
   error?: string;
+  detail?: string;
 }
 
 interface CreatedConsentRequest {
@@ -86,6 +167,7 @@ interface CreatedConsentRequest {
 const CONSENT_REQUEST_PATH = "/mobile/abdm/consent-requests";
 const CONSENT_POLL_PATH = `${CONSENT_REQUEST_PATH}/poll`;
 const CONSENT_CANCEL_PATH = `${CONSENT_REQUEST_PATH}/cancel`;
+const CONSENT_DATA_PATH = "/mobile/abdm/consent-data";
 
 const getCallbackPath = (url: string) => {
   try {
@@ -100,6 +182,7 @@ const postCallbackApi = async <T,>(
   url: string,
   body: object,
   signal?: AbortSignal,
+  authorizationToken?: string,
 ): Promise<CallbackApiResponse<T>> => {
   const endpoint = getCallbackPath(url);
   logAbhaApiRequest("POST", endpoint, JSON.stringify(body));
@@ -111,6 +194,9 @@ const postCallbackApi = async <T,>(
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        ...(authorizationToken
+          ? { Authorization: `Bearer ${authorizationToken}` }
+          : {}),
       },
       body: JSON.stringify(body),
       signal,
@@ -141,7 +227,37 @@ const getCallbackErrorMessage = (
 ) =>
   data?.message?.trim() ||
   data?.error?.trim() ||
+  data?.detail?.trim() ||
   `The callback server returned HTTP ${status}.`;
+
+export const getSafeConsentRequestErrorMessage = (error: unknown) => {
+  const readProperty = (value: unknown, key: string): unknown => {
+    if (typeof value !== "object" || value === null) {
+      return undefined;
+    }
+
+    try {
+      return (value as Record<string, unknown>)[key];
+    } catch {
+      return undefined;
+    }
+  };
+
+  const data = readProperty(error, "data");
+  for (const candidate of [
+    readProperty(error, "message"),
+    readProperty(data, "message"),
+    readProperty(data, "detail"),
+    readProperty(data, "error"),
+    readProperty(error, "error"),
+  ]) {
+    if (typeof candidate === "string" && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+
+  return "The callback server request failed.";
+};
 
 const cancelConsentRequest = async (requestId: string) => {
   try {
@@ -160,8 +276,11 @@ const cancelConsentRequest = async (requestId: string) => {
 
 export const consentRequestApi = baseApi.injectEndpoints({
   endpoints: builder => ({
-    consentRequest: builder.mutation<ConsentRequestResult, ConsentRequestPayload>({
-      async queryFn(body, api, _extraOptions, baseQuery) {
+    consentRequest: builder.mutation<
+      ConsentRequestResult,
+      ConsentRequestMutationArgs
+    >({
+      async queryFn(args, api, _extraOptions, baseQuery) {
         if (!M2_CALLBACK_API_BASE_URL) {
           return {
             error: {
@@ -171,6 +290,7 @@ export const consentRequestApi = baseApi.injectEndpoints({
           };
         }
 
+        const { payload, erpToken, erpMetadata } = args;
         const requestId = generateGUID();
         let isRegistered = false;
 
@@ -179,10 +299,12 @@ export const consentRequestApi = baseApi.injectEndpoints({
             `${M2_CALLBACK_API_BASE_URL}${CONSENT_REQUEST_PATH}`,
             {
               requestId,
-              patientAddress: body.consent.patient.id,
-              hiuId: body.consent.hiu.id,
+              patientAddress: payload.consent.patient.id,
+              hiuId: payload.consent.hiu.id,
+              erpMetadata,
             },
             api.signal,
+            erpToken,
           );
           if (
             createdRequest.response.status !== 201 ||
@@ -201,10 +323,10 @@ export const consentRequestApi = baseApi.injectEndpoints({
           const result = await baseQuery({
             url: `${M3_BASE_URL_API_HIP}${END_POINTS.consentRequestInit}`,
             method: "POST",
-            body,
+            body: payload,
             headers: {
               "X-CM-ID": "sbx",
-              "X-HIU-ID": body.consent.hiu.id,
+              "X-HIU-ID": payload.consent.hiu.id,
               "REQUEST-ID": requestId,
             },
           });
@@ -299,7 +421,90 @@ export const consentRequestApi = baseApi.injectEndpoints({
           return {
             error: {
               status: "CUSTOM_ERROR",
-              error: error instanceof Error ? error.message : getErrorMessage(error),
+              error: getSafeConsentRequestErrorMessage(error),
+            },
+          };
+        }
+      },
+    }),
+  }),
+});
+
+export const consentDataApi = baseApi.injectEndpoints({
+  endpoints: builder => ({
+    startConsentDataFetch: builder.mutation<
+      ConsentDataFetchResult,
+      ConsentDataFetchRequest
+    >({
+      async queryFn(body, _api) {
+        if (!M2_CALLBACK_API_BASE_URL) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: "Configure ABDM_CALLBACK_API_BASE_URL before fetching health records.",
+            },
+          };
+        }
+
+        try {
+          const result = await postCallbackApi<ConsentDataFetchResult>(
+            `${M2_CALLBACK_API_BASE_URL}${CONSENT_DATA_PATH}/start`,
+            body,
+          );
+          if (result.response.status === 202 && result.data) {
+            return { data: result.data };
+          }
+
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: getCallbackErrorMessage(result.data, result.response.status),
+            },
+          };
+        } catch (error) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: getSafeConsentRequestErrorMessage(error),
+            },
+          };
+        }
+      },
+    }),
+    pollConsentDataFetch: builder.mutation<
+      ConsentDataFetchResult,
+      ConsentDataFetchRequest
+    >({
+      async queryFn(body, _api) {
+        if (!M2_CALLBACK_API_BASE_URL) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: "Configure ABDM_CALLBACK_API_BASE_URL before checking health records.",
+            },
+          };
+        }
+
+        try {
+          const result = await postCallbackApi<ConsentDataFetchResult>(
+            `${M2_CALLBACK_API_BASE_URL}${CONSENT_DATA_PATH}/poll`,
+            body,
+          );
+          if (result.response.ok && result.data) {
+            return { data: result.data };
+          }
+
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: getCallbackErrorMessage(result.data, result.response.status),
+            },
+          };
+        } catch (error) {
+          return {
+            error: {
+              status: "CUSTOM_ERROR",
+              error: getSafeConsentRequestErrorMessage(error),
             },
           };
         }
@@ -312,3 +517,8 @@ export const {
   useConsentRequestMutation,
   usePollConsentRequestStatusMutation,
 } = consentRequestApi;
+
+export const {
+  useStartConsentDataFetchMutation,
+  usePollConsentDataFetchMutation,
+} = consentDataApi;

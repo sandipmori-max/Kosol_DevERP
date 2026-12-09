@@ -18,7 +18,8 @@ const OtpInput = ({
   title,
   subTitle,
   setOpt,
-  handleOTPReSendCalled
+  handleOTPReSendCalled,
+  isDisabled = false,
 }: any) => {
   const [otp, setOtp] = useState('');
   const [resendCount, setResendCount] = useState(0);
@@ -180,6 +181,7 @@ const OtpInput = ({
         }
         keyboardType="number-pad"
         maxLength={6}
+        editable={!isDisabled}
         autoFocus
         caretHidden
         contextMenuHidden={
@@ -272,7 +274,8 @@ const OtpInput = ({
         <TouchableOpacity
           disabled={
             timer > 0 ||
-            resendCount >= 2
+            resendCount >= 2 ||
+            isDisabled
           }
           onPress={() => {
             handleResend()
@@ -283,7 +286,7 @@ const OtpInput = ({
           <Text
             style={[
               styles.resendText,
-             (timer > 0 || resendCount >= 2) && {
+             (timer > 0 || resendCount >= 2 || isDisabled) && {
   opacity: 0.4,
 }
             ]}

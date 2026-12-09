@@ -27,15 +27,6 @@ export const enrolSuggestionApi =
             _extraOptions,
             baseQuery
           ) {
-            console.log(
-              "========== ENROL SUGGESTION =========="
-            );
-
-            console.log(
-              "Transaction Id =>",
-              body.txnId
-            );
-
             // MOCK RESPONSE
             if (
               MOCK_ENROL_SUGGESTION
@@ -77,29 +68,15 @@ export const enrolSuggestionApi =
           },
 
           async onQueryStarted(
-            arg,
+            _arg,
             {
               queryFulfilled,
             }
           ) {
-            console.log(
-              "========== ENROL SUGGESTION onQueryStarted =========="
-            );
-
             try {
-              const result =
-                await queryFulfilled;
-
-              console.log(
-                "Response Data => 5 5 5 5 5 5 5 5 5. 5 ",
-                JSON.stringify(
-                  result.data,
-                  null,
-                  2
-                )
-              );
+              await queryFulfilled;
             } catch (
-              error: any
+              error
             ) {
               showToast(
                 "error",
@@ -107,14 +84,6 @@ export const enrolSuggestionApi =
                 getErrorMessage(
                   error
                 )
-              );
-
-              console.log(
-                "========== ENROL SUGGESTION ERROR =========="
-              );
-
-              console.log(
-                error
               );
             }
           },

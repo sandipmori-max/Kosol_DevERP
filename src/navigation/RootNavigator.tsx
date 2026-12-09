@@ -124,6 +124,7 @@ const RootNavigator = () => {
   const locationServiceIntervalRef = useRef(null);
   const gpsModalShownRef = useRef(false);
   const { appBottomMenuList, appDrawerMenuList } = useAppSelector((state) => state?.auth);
+  console.log("appBottomMenuList", appBottomMenuList);
   const checkLocationServiceOnly = async () => {
     if (!isAuthenticated) return;
 

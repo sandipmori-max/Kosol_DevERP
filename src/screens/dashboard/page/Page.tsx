@@ -73,7 +73,8 @@ import { setReloadApp } from "../../../store/slices/reloadApp/reloadAppSlice";
 import { updateAppMenuList } from "../../../store/slices/auth/authSlice";
 import DocScan from "./components/DocScan";
 import DevBusinessCardView from "./components/DevERPCardReader";
-
+import DevDrivinglicenceView from "./components/DevDrivinglicenceView";
+import VoiceRecorder from "./components/VoiceRecorder";
 type PageRouteParams = { PageScreen: { item: any } };
 
 export async function requestLocationPermissions(): Promise<
@@ -483,6 +484,9 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
           if (f.refcol !== "1")
             submitValues[f?.field] = formValues[f?.field];
         });
+        if (formValues.remarks !== undefined) {
+          submitValues.remarks = formValues.remarks;
+        }
 
         try {
           setLoader(true);
@@ -590,8 +594,8 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
       ),
       headerRight: () => (
         <>
-        {
-          user?.company_code.toLocaleLowerCase() === 'deverp' &&  <ERPIcon
+          {
+            user?.company_code.toLocaleLowerCase() === 'deverp' && <ERPIcon
               name="refresh"
               isLoading={actionLoader}
               onPress={() => {
@@ -604,7 +608,7 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
                 setErrorsList([]);
               }}
             />
-        }
+          }
           {!error && !isFromNew && (
             <ERPIcon
               name="refresh"
@@ -902,7 +906,6 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
 
           return;
         } else {
-          console.log("valvalvalvalvalvalvalvalvalvalval else ", val)
           setFormValues((prev) => {
             let updatedValues;
             console.log("myScriptmyScriptmyScriptmyScript", myScript)
@@ -999,8 +1002,21 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
           isFromInvoiceReader={true}
         />
       }
+      else if (
+        ["IMAGE", "PHOTO", "FILE"].includes(item?.ctltype) &&
+        item?.field?.startsWith("licimg")
+      ) {
+        content = (
+          <DevDrivinglicenceView
+            setValue={setValue}
+            controls={controls}
+            item={item}
+            isFromInvoiceReader={true}
+          />
+        );
+      }
       //----PENDING----CustomMultiPicker
-      else if (item?.field === "---") {
+      else if (item?.field?.startsWith("multi_picker")) {
         content = (
           <CustomMultiPicker
             isFromChild={isFromChild}
@@ -1012,6 +1028,22 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
             options={item?.options || []}
             item={item}
             errors={errors}
+          />
+        );
+      }
+      //VideoRecorder
+      else if (item?.ctltype === "FILE" && item?.field?.startsWith("video_recorder_")) {
+        content = <VideoRecorder isFromChild={isFromChild} item={item} handleAttachment={handleAttachment} />;
+      }
+      //VoiceRecorder
+      else if (item?.ctltype === "FILE" && item?.field?.startsWith("voice_recorder_")) {
+        content = (
+          <VoiceRecorder
+            item={item}
+            transcriptionField="voice_remarks"
+            attachmentValue={formValues[item?.field]}
+            transcriptValue={formValues.voice_remarks}
+            handleAttachment={handleAttachment}
           />
         );
       }
@@ -1029,10 +1061,7 @@ const PageScreen = ({ isFromForceLeave, pageUrl }: any) => {
           />
         );
       }
-      //VideoRecorder
-      else if (item?.ctltype === "VIDEO") {
-        content = <VideoRecorder isFromChild={isFromChild} item={item} />;
-      }
+
       //ScanScreen
       else if (item?.ctltype === "QRSCANNER" && item?.title === "QR Scan") {
         content = <ScanScreen errors={errors} isFromChild={isFromChild} item={item} onValueChange={setValue} />;

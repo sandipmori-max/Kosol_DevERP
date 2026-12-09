@@ -29,24 +29,6 @@ export const enrolAbhaAddressApi =
             _extraOptions,
             baseQuery
           ) {
-            console.log(
-              "========== ENROL ABHA ADDRESS =========="
-            );
-
-            console.log(
-              "Request URL =>",
-              END_POINTS.enrolAbhaAddress
-            );
-
-            console.log(
-              "Request Body =>",
-              JSON.stringify(
-                body,
-                null,
-                2
-              )
-            );
-
             // MOCK RESPONSE
             if (
               MOCK_ENROL_ABHA_ADDRESS
@@ -73,29 +55,15 @@ export const enrolAbhaAddressApi =
           },
 
           async onQueryStarted(
-            arg,
+          _arg,
             {
               queryFulfilled,
             }
           ) {
-            console.log(
-              "========== ENROL ABHA ADDRESS onQueryStarted =========="
-            );
-
             try {
-              const result =
-                await queryFulfilled;
-
-              console.log(
-                "Response Data => 3 3 3 3 3 3 3 3 3 ",
-                JSON.stringify(
-                  result.data,
-                  null,
-                  2
-                )
-              );
+            await queryFulfilled;
             } catch (
-              error: any
+            error
             ) {
               showToast(
                 "error",
@@ -103,14 +71,6 @@ export const enrolAbhaAddressApi =
                 getErrorMessage(
                   error
                 )
-              );
-
-              console.log(
-                "========== ENROL ABHA ADDRESS ERROR =========="
-              );
-
-              console.log(
-                error
               );
             }
           },

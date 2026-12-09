@@ -16,7 +16,7 @@ export interface GetPageListPayload {
 
 export const getPageListApi = baseApi.injectEndpoints({
     endpoints: (builder) => ({
-        getPageList: builder.mutation<any[], GetPageListPayload>({
+        getPageList: builder.mutation<any, GetPageListPayload>({
             async queryFn(
                 body,
                 api,
@@ -33,11 +33,6 @@ export const getPageListApi = baseApi.injectEndpoints({
 
                 console.log(
                     "Request Method => POST"
-                );
-
-                console.log(
-                    "Request Body =>",
-                    JSON.stringify(body, null, 2)
                 );
 
                 // ================= MOCK RESPONSE =================
@@ -65,27 +60,12 @@ export const getPageListApi = baseApi.injectEndpoints({
             },
 
             async onQueryStarted(
-                arg,
+                _arg,
                 {
-                    dispatch,
                     queryFulfilled }
             ) {
-                console.log(
-                    "========== GET PAGE LIST onQueryStarted =========="
-                );
-
-                console.log(
-                    "Arguments =>",
-                    JSON.stringify(arg, null, 2)
-                );
-
                 try {
-                    const result = await queryFulfilled;
-
-                    console.log(
-                        "Response =>",
-                        JSON.stringify(result.data, null, 2)
-                    );
+                    await queryFulfilled;
                 } catch (error: any) {
                     showToast(
                         "error",

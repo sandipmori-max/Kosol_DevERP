@@ -609,7 +609,7 @@ export const goToSettings = () => {
   }
 };
 
-export const handlePhonePress = async (phoneNumber: string) => { 
+export const handlePhonePress = async (phoneNumber: string) => {
   const url = `tel:${phoneNumber}`;
   console.log("Constructed phone URL:", url);
   console.log("Opening dialer with URL:", url);
@@ -786,25 +786,25 @@ const operators = {
     const [lat2, lon2] = b.split(",").map(Number);
 
     // return getDistanceInMeters(lat1, lon1, lat2, lon2) <= radius;
-     const distance = getDistanceInMeters(
-    lat1,
-    lon1,
-    lat2,
-    lon2
-  );
+    const distance = getDistanceInMeters(
+      lat1,
+      lon1,
+      lat2,
+      lon2
+    );
 
-  return {
-    isValid: distance <= radius,
-    distance: Math.round(distance),
-    source: {
-      lat: lat1,
-      lon: lon1,
-    },
-    target: {
-      lat: lat2,
-      lon: lon2,
-    },
-  };
+    return {
+      isValid: distance <= radius,
+      distance: Math.round(distance),
+      source: {
+        lat: lat1,
+        lon: lon1,
+      },
+      target: {
+        lat: lat2,
+        lon: lon2,
+      },
+    };
   },
   between: (a, min, max) => {
     const num = Number(a);
@@ -855,11 +855,11 @@ const getDistanceInMeters = (lat1, lon1, lat2, lon2) => {
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
+    Math.cos((lat2 * Math.PI) / 180) *
+    Math.sin(dLon / 2) *
+    Math.sin(dLon / 2);
   const aaaa = R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)))
-  console.log("R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)))", aaaa  )
+  console.log("R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)))", aaaa)
   return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 };
 
@@ -883,19 +883,19 @@ const evaluateCondition = (rule, values) => {
 
   // return operatorFn(leftValue, rightValue, rule.meters);
   const result = operatorFn(
-  leftValue,
-  rightValue,
-  rule.meters
-);
+    leftValue,
+    rightValue,
+    rule.meters
+  );
 
-if (
-  rule.operator === "locationWithin" &&
-  typeof result === "object"
-) {
+  if (
+    rule.operator === "locationWithin" &&
+    typeof result === "object"
+  ) {
+    return result;
+  }
+
   return result;
-}
-
-return result;
 };
 
 export const evaluateRules = (condition, values) => {
@@ -942,19 +942,19 @@ const evaluateCondition2 = (rule, values) => {
 
   // return operatorFn(leftValue, rightValue, rule.meters);
   const result = operatorFn(
-  leftValue,
-  rightValue,
-  rule.meters
-);
+    leftValue,
+    rightValue,
+    rule.meters
+  );
 
-if (
-  rule.operator === "locationWithin" &&
-  typeof result === "object"
-) {
+  if (
+    rule.operator === "locationWithin" &&
+    typeof result === "object"
+  ) {
+    return result;
+  }
+
   return result;
-}
-
-return result;
 };
 
 export const evaluateRules2 = (condition, values) => {
@@ -1037,17 +1037,17 @@ export const applyActionsToControls = (controls, actions) => {
           return { ...updatedCtrl, text: action.value, dtext: action.value };
         case "setBoolValue":
           return { ...updatedCtrl, text: action.value, field: action.value };
-          case "mandatory":
-            return {
-              ...updatedCtrl,
-              mandatory: "1", // ya true, tumhare control structure ke hisab se
-            };
+        case "mandatory":
+          return {
+            ...updatedCtrl,
+            mandatory: "1", // ya true, tumhare control structure ke hisab se
+          };
 
-          case "optional":
-            return {
-              ...updatedCtrl,
-              mandatory: "0", // ya false
-            };
+        case "optional":
+          return {
+            ...updatedCtrl,
+            mandatory: "0", // ya false
+          };
         default:
           return updatedCtrl;
       }
@@ -1127,26 +1127,26 @@ const collectFailedMessagesv2 = (
 
   // leaf rule
   const result = evaluateCondition(
-  condition,
-  values
-);
+    condition,
+    values
+  );
 
-console.log("condition-----", condition)
+  console.log("condition-----", condition)
 
-const isValid =
-  typeof result === "object"
-    ? result.isValid
-    : result;
+  const isValid =
+    typeof result === "object"
+      ? result.isValid
+      : result;
 
-if (!isValid && condition.message) {
-  messages.push({
-    field: condition.left,
-    message:
-      condition?.operator === 'locationWithin'
-  ? `${condition.message}${result?.distance ? `\n\t You are not within range [ Distance ${result.distance} meter ]` : ''}`.trim()
-  : condition.message,
-  });
-}
+  if (!isValid && condition.message) {
+    messages.push({
+      field: condition.left,
+      message:
+        condition?.operator === 'locationWithin'
+          ? `${condition.message}${result?.distance ? `\n\t You are not within range [ Distance ${result.distance} meter ]` : ''}`.trim()
+          : condition.message,
+    });
+  }
 
   return messages;
 };
@@ -1204,8 +1204,8 @@ export const evaluateRulesWithActions = (
 
     // 🔥 field validations
     fieldErrors = fieldErrors.concat(
-    failedMessages.map((x) => x.message)
-  );
+      failedMessages.map((x) => x.message)
+    );
   });
 
   const finalResult =
@@ -1265,28 +1265,28 @@ export const runDynamicRules = (
       //   ===
       // 🔥 CONDITION RULE
       //   ===
-     else {
-  const result = evaluateCondition(rule, updatedValues);
+      else {
+        const result = evaluateCondition(rule, updatedValues);
 
-const isValid =
-  typeof result === "object"
-    ? result.isValid
-    : result;
+        const isValid =
+          typeof result === "object"
+            ? result.isValid
+            : result;
 
-results.push(isValid);
+        results.push(isValid);
 
-if (isValid && rule.validActions) {
-  actions = actions.concat(rule.validActions);
-}
+        if (isValid && rule.validActions) {
+          actions = actions.concat(rule.validActions);
+        }
 
-if (!isValid && rule.invalidActions) {
-  actions = actions.concat(rule.invalidActions);
-}
+        if (!isValid && rule.invalidActions) {
+          actions = actions.concat(rule.invalidActions);
+        }
 
-if (!isValid && rule.message) {
-  messages.push(rule.message);
-}
-}
+        if (!isValid && rule.message) {
+          messages.push(rule.message);
+        }
+      }
     });
 
     //   ===
@@ -1500,33 +1500,33 @@ export const getDashboardIcon = (type) => {
   return iconMap[key] || "business"; // default fallback
 };
 
- export const getStatusPriority = (status) => {
-    const s = status?.toLowerCase();
+export const getStatusPriority = (status) => {
+  const s = status?.toLowerCase();
 
-    if (s === "lwp-apply" || s === "lwp-approved") return 6;
-    if (s === "leave") return 5;
-    if (s === "half") return 4;
-    if (s === "punch missing") return 3;
-    if (s === "working") return 2;
-    if (s === "fullday") return 1;
+  if (s === "lwp-apply" || s === "lwp-approved") return 6;
+  if (s === "leave") return 5;
+  if (s === "half") return 4;
+  if (s === "punch missing") return 3;
+  if (s === "working") return 2;
+  if (s === "fullday") return 1;
 
-    return 0;
-  };
+  return 0;
+};
 
- export const getColor = (status) => {
-    const s = status?.toLowerCase();
-    if (s === "lwp-approved") return "#f41010";
-    if (s === "lwp-apply" || s === "lwp-approved") return "#f41010"; // black
-    if (s === "leave") return ERP_COLOR_CODE.ERP_ERROR; // red
-    if (s === "half") return "#ff9800"; // orange
-    if (s === "punch missing") return "#9e9e9e"; // grey
-    if (s === "working") return "#4caf50"; // green-ish
-    if (s === "fullday") return "#4caf50";
-    return ERP_COLOR_CODE.ERP_APP_COLOR;
-  };
+export const getColor = (status) => {
+  const s = status?.toLowerCase();
+  if (s === "lwp-approved") return "#f41010";
+  if (s === "lwp-apply" || s === "lwp-approved") return "#f41010"; // black
+  if (s === "leave") return ERP_COLOR_CODE.ERP_ERROR; // red
+  if (s === "half") return "#ff9800"; // orange
+  if (s === "punch missing") return "#9e9e9e"; // grey
+  if (s === "working") return "#4caf50"; // green-ish
+  if (s === "fullday") return "#4caf50";
+  return ERP_COLOR_CODE.ERP_APP_COLOR;
+};
 
 
-  export const requestNotificationPermission = async () => {
+export const requestNotificationPermission = async () => {
   try {
     const authStatus = await messaging().requestPermission();
 
@@ -1562,7 +1562,7 @@ export const requestAndroidPermission = async () => {
 };
 
 
- const getFileNameFromUrl = (
+const getFileNameFromUrl = (
   url: string,
   mimeType?: string,
 ) => {
@@ -1587,7 +1587,7 @@ export const requestAndroidPermission = async () => {
   }
 };
 
-  //   // Download PDF
+//   // Download PDF
 export const downloadAndShare = async (
   fileUrl: string,
   mimeType = 'application/octet-stream',
@@ -1658,7 +1658,7 @@ export const downloadAndShare = async (
 
 
 
- 
+
 export interface DownloadFileParams {
   url: string;
   fileName?: string;
@@ -1699,7 +1699,7 @@ const getFileNameFromHeaders = (headers: any) => {
   if (utf8Match?.[1]) {
     try {
       return decodeURIComponent(utf8Match[1]);
-    } catch {}
+    } catch { }
   }
 
   const match = disposition.match(/filename="?([^";]+)"?/i);
@@ -1713,6 +1713,7 @@ const sanitizeFileName = (name: string) => {
     .trim() || 'download';
 };
 
+
 export const downloadFile = async ({
   url,
   fileName,
@@ -1724,17 +1725,39 @@ export const downloadFile = async ({
       throw new Error('Download URL is required');
     }
 
-    const downloadId = Date.now();
+    const finalFileName = sanitizeFileName(
+      fileName || getFileNameFromUrlv2(url),
+    );
 
-    const destination =
-      `${RNFS.DocumentDirectoryPath}/` +
-      sanitizeFileName(fileName || getFileNameFromUrlv2(url));
+    let destination = '';
+
+    if (Platform.OS === 'android') {
+      const downloadDir = RNFS.DownloadDirectoryPath;
+
+      const exists = await RNFS.exists(downloadDir);
+
+      if (!exists) {
+        await RNFS.mkdir(downloadDir);
+      }
+
+      destination = `${downloadDir}/${finalFileName}`;
+    } else {
+      // iOS: App-specific Documents/Downloads directory
+      const downloadDir = `${RNFS.DocumentDirectoryPath}/Downloads`;
+
+      const exists = await RNFS.exists(downloadDir);
+
+      if (!exists) {
+        await RNFS.mkdir(downloadDir);
+      }
+
+      destination = `${downloadDir}/${finalFileName}`;
+    }
 
     const task = RNFS.downloadFile({
       fromUrl: url,
       toFile: destination,
       headers,
-
       progressDivider: 5,
 
       progress: data => {
@@ -1751,25 +1774,35 @@ export const downloadFile = async ({
     const response = await task.promise;
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      await RNFS.unlink(destination).catch(() => {});
-
-      throw new Error(
-        `Download failed. Status: ${response.statusCode}`,
-      );
+      await RNFS.unlink(destination).catch(() => { });
+      throw new Error(`Download failed. Status: ${response.statusCode}`);
     }
 
-    const exists = await RNFS.exists(destination);
+    const fileExists = await RNFS.exists(destination);
 
-    if (!exists) {
+    if (!fileExists) {
       throw new Error('Downloaded file not found');
     }
 
+    if (response.statusCode && destination) {
+      if (Platform.OS === 'ios') {
+        await Share.open({
+          url: `file://${destination}`,
+          type: 'application/pdf',
+          filename: finalFileName,
+          saveToFiles: true,
+        });
+      } else {
+        Alert.alert('Download Complete', 'File saved in Downloads folder');
+      }
+    }
     return {
       success: true,
       path: destination,
-      fileName: destination.split('/').pop() || null,
+      fileName: finalFileName,
       statusCode: response.statusCode,
     };
+
   } catch (error: any) {
     console.log('Download Error:', error);
 

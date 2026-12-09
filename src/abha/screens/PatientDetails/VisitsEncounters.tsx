@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
     FlatList,
@@ -7,6 +7,16 @@ import {
     Text,
     View,
 } from 'react-native';
+import { useAppDispatch } from '../../../store/hooks';
+import { getERPListDataThunk } from '../../../store/slices/auth/thunk';
+import {
+  getERPField,
+  parseERPListRows,
+  matchesERPPatient,
+  type ERPRecord,
+} from '../../utils/erpRecords';
+import { getErrorMessage } from '../../utils/helpers';
+import { showToast } from '../../utils/toast';
 
 type VisitType = 'OPD' | 'IPD' | 'Emergency';
 
@@ -31,6 +41,8 @@ interface Visit {
 interface VisitsEncountersProps {
     onVisitPress?: (visit: Visit) => void;
     onAddVisit?: () => void;
+    patientId?: string;
+    abhaDetail?: Array<{ field: string; text: string }>;
 }
 
 const VISITS: Visit[] = [

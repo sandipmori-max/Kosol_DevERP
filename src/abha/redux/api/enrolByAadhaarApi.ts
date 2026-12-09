@@ -34,36 +34,10 @@ export const enrolByAadhaarApi =
             _extraOptions,
             baseQuery
           ) {
-            console.log(
-              "========== ENROL BY AADHAAR =========="
-            );
-
-            console.log(
-              "Request URL =>",
-              END_POINTS.enrolByAadhaar
-            );
-
-            console.log(
-              "Request Method => POST"
-            );
-
-            console.log(
-              "Request Body =>",
-              JSON.stringify(
-                body,
-                null,
-                2
-              )
-            );
-
             // MOCK RESPONSE
             if (
               MOCK_ENROL_BY_AADHAAR
             ) {
-              console.log(
-                "========== MOCK ENROL BY AADHAAR RESPONSE =========="
-              );
-              
               return {
                 data: {
                   message:
@@ -140,62 +114,20 @@ export const enrolByAadhaarApi =
           },
 
           async onQueryStarted(
-            arg,
+            _arg,
             {
               queryFulfilled,
             }
           ) {
-            console.log(
-              "========== ENROL BY AADHAAR onQueryStarted =========="
-            );
-
-            console.log(
-              "Request Argument =>",
-              JSON.stringify(
-                arg,
-                null,
-                2
-              )
-            );
-
             try {
-              const result =
-                await queryFulfilled;
-
-              console.log(
-                "Full Query Result =>",
-                JSON.stringify(
-                  result,
-                  null,
-                  2
-                )
-              );
-
-              console.log(
-                "Response Data => 4 4 4 4 4 4 4 4. 4 4",
-                JSON.stringify(
-                  result.data,
-                  null,
-                  2
-                )
-              );
-            } catch (
-              error: any
-            ) {
+              await queryFulfilled;
+            } catch (error) {
               showToast(
                 "error",
                 "ABHA Enrollment Failed",
                 getErrorMessage(
                   error
                 )
-              );
-
-              console.log(
-                "========== ENROL BY AADHAAR ERROR =========="
-              );
-
-              console.log(
-                error
               );
             }
           },

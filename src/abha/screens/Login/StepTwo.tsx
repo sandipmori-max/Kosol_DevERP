@@ -1,5 +1,5 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native'
-import React from 'react'
+import React, { useState } from 'react'
 import { styles } from './style';
 import OtpInput from '../../Components/OtpInput';
 import { encryptData } from '../../utils/encrypt';
@@ -7,11 +7,22 @@ import { getEnrollmentPayload, useEnrollmentRequestOtpMutation } from '../../red
 import { useDispatch } from 'react-redux';
 import { hideLoader, showLoader } from '../../redux/slices/loaderSlice';
 import MaterialIcons from '@react-native-vector-icons/material-icons';
+import { showToast } from '../../utils/toast';
+import { getErrorMessage } from '../../utils/helpers';
 
-const StepTwo = ({ setStepTwo, stepTwo, loginType, loginValue, publicKey, txnId }: any) => {
+const StepTwo = ({
+  setStepTwo,
+  stepTwo,
+  loginType,
+  loginValue,
+  publicKey,
+  txnId,
+  onTxnIdChange,
+  onResendStateChange,
+}: any) => {
 
-  console.log("txnIdtxnId", txnId)
   const dispatch = useDispatch()
+  const [isResendingOtp, setIsResendingOtp] = useState(false);
 
   const [enrollmentRequestOtp,] = useEnrollmentRequestOtpMutation();
 
@@ -27,7 +38,14 @@ const StepTwo = ({ setStepTwo, stepTwo, loginType, loginValue, publicKey, txnId 
         }}
         title='Confirm OTP'
         subTitle={stepTwo.stepTwoTitle}
+        isDisabled={isResendingOtp}
         handleOTPReSendCalled={async () => {
+          setIsResendingOtp(true);
+          onResendStateChange(true);
+          setStepTwo((previous: typeof stepTwo) => ({
+            ...previous,
+            stepTwoOTP: "",
+          }));
           try {
             dispatch(showLoader());
             const encryptedValue =
@@ -40,14 +58,21 @@ const StepTwo = ({ setStepTwo, stepTwo, loginType, loginValue, publicKey, txnId 
               encryptedValue,
               txnId,
             );
-            console.log("payloadPassedpayloadPassedpayloadPassedpayloadPassedpayloadPassedpayloadPassed ------------ ", payloadPassed)
 
             const result = await enrollmentRequestOtp(payloadPassed).unwrap();
-
-            console.log("handleOTPReSendCalled ------------ ", result)
+            if (!result?.txnId) {
+              throw new Error("ABDM did not return an OTP transaction ID.");
+            }
+            onTxnIdChange(result.txnId);
+            setStepTwo((previous: typeof stepTwo) => ({
+              ...previous,
+              stepTwoTitle: result.message || previous.stepTwoTitle,
+            }));
           } catch (error) {
-            dispatch(hideLoader());
+            showToast("error", "Could not resend OTP", getErrorMessage(error));
           } finally {
+            setIsResendingOtp(false);
+            onResendStateChange(false);
             dispatch(hideLoader());
           }
         }}

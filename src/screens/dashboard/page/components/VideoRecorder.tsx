@@ -23,7 +23,7 @@ import DeviceInfo from "react-native-device-info";
 const MAX_DURATION_MS = 20000;
 const MAX_SIZE_MB = 25;
 
-export default function VideoRecorder({ item }: any) {
+export default function VideoRecorder({ item, handleAttachment }: any) {
   const cameraRef = useRef(null);
   const device = useCameraDevice("back");
   const { height, width } = useWindowDimensions();  
@@ -111,15 +111,29 @@ export default function VideoRecorder({ item }: any) {
         setIsRecording(false);
         setLoading(true);
 
-        const valid = await checkFileSize(video.path);
-        const base64 = await RNFS.readFile(video.path, "base64");
-        if (!valid) {
-          Alert.alert("Warning", "Video exceeds 25 MB!");
-        } else {
+        try {
+          const valid = await checkFileSize(video.path);
+          if (!valid) {
+            Alert.alert("Warning", "Video exceeds 25 MB!");
+            return;
+          }
+
+          const base64 = await RNFS.readFile(video.path, "base64");
+          const extension =
+            video.path.split(".").pop()?.toLowerCase() || "mp4";
+          const mimeType =
+            extension === "mov" ? "video/quicktime" : "video/mp4";
+          handleAttachment(
+            `${item.field}.${extension};data:${mimeType};base64,${base64}`,
+            item.field
+          );
           Alert.alert("Video Saved", "Video recorded successfully!");
+        } catch {
+          Alert.alert("Error", "Unable to save the video recording.");
+        } finally {
+          setLoading(false);
+          setShowCamera(false);
         }
-        setLoading(false);
-        setShowCamera(false);
       },
 
       onRecordingError: (err) => {

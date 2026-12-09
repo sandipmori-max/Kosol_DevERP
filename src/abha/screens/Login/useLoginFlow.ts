@@ -16,6 +16,7 @@ import {
     TERMS_FIVE,
     BASE_URL_API,
     generateGUID,
+    getErrorMessage,
 } from "../../utils/helpers";
 
 import { LOGIN_TYPES, VALIDATION_METHODS } from "../../utils/constants";
@@ -77,7 +78,7 @@ import {
 } from "../../redux/api/savePageApi";
 
 import { useNavigation } from '@react-navigation/native';
-import { setRToken, setTToken } from "../../redux/slices/abhaSlice";
+import { setRToken, setTToken, setTxnId } from "../../redux/slices/abhaSlice";
 import { useCreateSessionMutation } from "../../redux/api/sessionApi";
 import { END_POINTS } from "../../redux/api/end_points";
 
@@ -117,6 +118,19 @@ export const useLoginFlow = ({
     const {
         txnId,
     } = useSelector((state: any) => state.abha);
+    const [enrollmentTxnId, setEnrollmentTxnId] = useState("");
+    const enrollmentVerificationInProgress = useRef(false);
+    const enrollmentOtpResendInProgress = useRef(false);
+    const [isEnrollmentOtpResending, setIsEnrollmentOtpResending] = useState(false);
+    const stepSubmissionInProgress = useRef(false);
+    const updateEnrollmentTxnId = (nextTxnId: string) => {
+        setEnrollmentTxnId(nextTxnId);
+        dispatch(setTxnId(nextTxnId));
+    };
+    const updateEnrollmentOtpResending = (isResending: boolean) => {
+        enrollmentOtpResendInProgress.current = isResending;
+        setIsEnrollmentOtpResending(isResending);
+    };
 
     const stepTwoRef = useRef<any>(null);
 
@@ -296,6 +310,9 @@ export const useLoginFlow = ({
           );
 
           logAbhaApiResponse("GET", requestUrl, response.status, response.ok);
+          if (!response.ok) {
+            throw new Error("ABHA profile document request failed.");
+          }
 
           const contentType = response.headers.get("content-type");
 
@@ -328,12 +345,6 @@ export const useLoginFlow = ({
     
     
         } catch (error) {
-    
-          console.log(
-            "QR ERROR =>",
-            error
-          );
-    
           throw error;
         }
       };
@@ -428,38 +439,42 @@ export const useLoginFlow = ({
 
     const handleProfile = async (
         responseProfile: any,
-        xtoken
+        xtoken?: string,
+        enrollmentData = abhaResult,
+        profileTxnId = enrollmentData?.txnId || enrollmentTxnId || txnId,
     ) => {
+        const profileData = responseProfile?.data ?? responseProfile;
+        if (!profileData?.ABHANumber && !profileData?.abhaNumber) {
+            throw new Error("ABHA profile details were not returned.");
+        }
+        if (!xtoken) {
+            throw new Error("ABHA profile token is missing.");
+        }
+
         await createSession()
             .unwrap();
-        let payloadRow = getPayloadForProfile(
+        const payloadRow: Record<string, unknown> = getPayloadForProfile(
             stepOne,
             stepTwo,
             stepThree,
             stepFour,
-            responseProfile,
-            abhaResult,
-            txnId
+            profileData,
+            enrollmentData,
+            profileTxnId
         );
 
         try {
              const qrResponse = await getProfileQrCode(END_POINTS.profileQrCode, xtoken);
              payloadRow.qrcode = `qrCode.jpeg; ${qrResponse}`;
-           } catch (error) {
-             console.log(
-               "QR API FAILED =>",
-               error
-             );
+           } catch {
+             showToast("error", "Could not load ABHA QR code.");
            }
        
            try {
              const qrResponse = await getProfileQrCode(END_POINTS.profileAbhaCard, xtoken);
              payloadRow.abhacard = `abhaCard.jpeg; ${qrResponse}`;
-           } catch (error) {
-             console.log(
-               "QR API FAILED =>",
-               error
-             );
+           } catch {
+             showToast("error", "Could not load ABHA card.");
            }
         const payloadData = {
             token: activeUser?.token,
@@ -467,17 +482,16 @@ export const useLoginFlow = ({
             data: JSON.stringify(payloadRow),
         };
 
-        console.log("payloadData + + + + + + + + + + + + + + + +", payloadData)
-
         const res = await savePage(payloadData).unwrap();
-        console.log("reesrerserererserse", res)
-        if (res?.success !== '0' || res?.success !== 0) {
+        if (Number(res?.success) === 1) {
             showToast(
                 "success",
                 res?.message
             );
             navigation.goBack();
+            return;
         }
+        throw new Error(res?.message || "The ABHA profile could not be saved.");
     };
     // ===========================
     // Step 1
@@ -490,8 +504,6 @@ export const useLoginFlow = ({
             captchaValue,
             captcha
         );
-
-        console.log("errors", errors)
 
         if (errors.length > 0) {
             setValidationErrors(errors);
@@ -521,7 +533,6 @@ export const useLoginFlow = ({
             return;
         }
 
-        console.log("loginValueloginValueloginValueloginValue", loginValue)
         await createSession()
             .unwrap();
         const encryptedValue = encryptData(
@@ -537,6 +548,10 @@ export const useLoginFlow = ({
 
         const result =
             await enrollmentRequestOtp(payload).unwrap();
+        if (!result?.txnId) {
+            throw new Error("ABDM did not return an OTP transaction ID.");
+        }
+        updateEnrollmentTxnId(result.txnId);
 
         setStepTwo((prev) => ({
             ...prev,
@@ -551,11 +566,18 @@ export const useLoginFlow = ({
     // ===========================
 
     const handleStepTwo = async () => {
+        if (enrollmentOtpResendInProgress.current) {
+            showToast("info", "Please wait for the resent OTP before verifying.");
+            return;
+        }
+        if (enrollmentVerificationInProgress.current) {
+            return;
+        }
+        enrollmentVerificationInProgress.current = true;
         dispatch(showLoader());
 
         try {
             const errors = stepTwoValidator(stepTwo);
-            console.log("errors + + + + + + + ", errors)
             if (errors.length > 0) {
                 setValidationErrors(errors);
                 setShowValidationSheet(true)
@@ -564,6 +586,9 @@ export const useLoginFlow = ({
 
             setValidationErrors([]);
 
+            if (!enrollmentTxnId) {
+                throw new Error("OTP transaction is missing. Request a new OTP.");
+            }
             if (
                 !isStrictIndianMobile(
                     `+91${stepTwo.stepTwoMobileNumber}`
@@ -582,29 +607,60 @@ export const useLoginFlow = ({
             );
 
             const payload = getEnrolByAadhaarPayload(
-                txnId,
+                enrollmentTxnId,
                 encryptedOtp,
                 stepTwo.stepTwoMobileNumber
             );
 
             const result =
                 await enrolByAadhaar(payload).unwrap();
-            console.log("resultresultresultresultresult 123 ", result)
-            setAbhaResult(result);
-            dispatch(setTToken(result?.tokens?.token))
-            // dispatch(setRToken(result?.refreshToken))
+            const profileToken = result?.tokens?.token ?? result?.token;
+            const refreshToken =
+                result?.tokens?.refreshToken ?? result?.refreshToken;
+            if (!profileToken) {
+                throw new Error("ABDM did not return an ABHA profile token.");
+            }
+            if (!result?.txnId) {
+                throw new Error("ABDM did not return an enrollment transaction ID.");
+            }
+            updateEnrollmentTxnId(result.txnId);
+            const enrollmentResult = {
+                ...result,
+                tokens: {
+                    ...result?.tokens,
+                    token: profileToken,
+                    refreshToken,
+                    expiresIn: result?.tokens?.expiresIn ?? result?.expiresIn,
+                    refreshExpiresIn:
+                        result?.tokens?.refreshExpiresIn ?? result?.refreshExpiresIn,
+                },
+            };
+            setAbhaResult(enrollmentResult);
+            dispatch(setTToken(profileToken));
+            if (refreshToken) {
+                dispatch(setRToken(refreshToken));
+            }
             showToast('info', result?.message)
-            if (
-                result?.isNew === false || result?.isNew === 'false'
-            ) {
+            const isNewAccount = result?.isNew ?? result?.data?.isNew;
+            const enrollmentMessage =
+                result?.message ?? result?.data?.message;
+            const isExistingAccount =
+                isNewAccount === false ||
+                (typeof isNewAccount === "string" &&
+                    isNewAccount.toLowerCase() === "false") ||
+                (typeof enrollmentMessage === "string" &&
+                    /\balready\s+exists?\b/i.test(enrollmentMessage));
+
+            if (isExistingAccount) {
                 const responseProfile =
-                    await getProfileAccount();
-                await handleProfile(responseProfile, result?.tokens?.token);
+                    await getProfileAccount().unwrap();
+                await handleProfile(responseProfile, profileToken, enrollmentResult);
                 return;
             }
 
             setCurrentStep(3);
         } finally {
+            enrollmentVerificationInProgress.current = false;
             dispatch(hideLoader());
         }
     };
@@ -625,6 +681,9 @@ export const useLoginFlow = ({
                 setShowValidationSheet(true)
                 return;
             }
+            if (!enrollmentTxnId) {
+                throw new Error("OTP transaction is missing. Request a new OTP.");
+            }
             await createSession()
                 .unwrap();
             const encryptedOtp = encryptData(
@@ -633,17 +692,22 @@ export const useLoginFlow = ({
             );
 
             const payload = getAuthByAbdmPayload(
-                txnId,
+                enrollmentTxnId,
                 encryptedOtp
             );
 
             const result = await authByAbdm(payload).unwrap();
 
             if (result?.authResult === "success") {
+                if (result?.txnId) {
+                    updateEnrollmentTxnId(result.txnId);
+                }
                 setStepThree((prev) => ({
                     ...prev,
                     stepThreeMobileAuthDone: true,
                 }));
+            } else {
+                throw new Error(result?.message || "Mobile OTP verification failed.");
             }
 
             return;
@@ -666,15 +730,22 @@ export const useLoginFlow = ({
             stepThree.stepThreeEmailVarifying &&
             !stepThree.stepThreeEmailVarifyDone
         ) {
+            if (!enrollmentTxnId) {
+                throw new Error("ABHA enrollment transaction is missing. Please restart the flow.");
+            }
             await createSession()
                 .unwrap();
             const response = await enrolSuggestion({
-                txnId,
+                txnId: enrollmentTxnId,
             }).unwrap();
 
-            setAbhaSuggestionList(
-                response.abhaAddressList
-            );
+            if (response?.txnId) {
+                updateEnrollmentTxnId(response.txnId);
+            }
+            if (!Array.isArray(response?.abhaAddressList) || !response.abhaAddressList.length) {
+                throw new Error("ABDM did not return any ABHA address suggestions.");
+            }
+            setAbhaSuggestionList(response.abhaAddressList);
 
             setCurrentStep(4);
 
@@ -695,20 +766,31 @@ export const useLoginFlow = ({
             setShowValidationSheet(true)
             return;
         }
+        if (!enrollmentTxnId) {
+            throw new Error("ABHA enrollment transaction is missing. Please restart the flow.");
+        }
         await createSession()
             .unwrap();
-        await enrolAbhaAddress(
+        const addressResult = await enrolAbhaAddress(
             getEnrolAbhaAddressPayload(
-                txnId,
+                enrollmentTxnId,
                 `${stepFour.userName}`,
                 1
             )
         ).unwrap();
+        if (addressResult?.txnId) {
+            updateEnrollmentTxnId(addressResult.txnId);
+        }
 
         const responseProfile =
-            await getProfileAccount();
+            await getProfileAccount().unwrap();
 
-        await handleProfile(responseProfile);
+        await handleProfile(
+            responseProfile,
+            abhaResult?.tokens?.token,
+            abhaResult,
+            addressResult?.txnId ?? enrollmentTxnId,
+        );
     };
 
     // ===========================
@@ -723,13 +805,18 @@ export const useLoginFlow = ({
     };
 
     const handleSteps = async () => {
+        if (stepSubmissionInProgress.current) {
+            return;
+        }
+        stepSubmissionInProgress.current = true;
         dispatch(showLoader());
 
         try {
             await STEP_HANDLERS[currentStep]?.();
         } catch (error) {
-            console.log("Login Flow Error:", error);
+            showToast("error", "ABHA creation failed", getErrorMessage(error));
         } finally {
+            stepSubmissionInProgress.current = false;
             dispatch(hideLoader());
         }
     };
@@ -840,6 +927,10 @@ export const useLoginFlow = ({
         // Redux values
         publicKey,
         txnId,
+        enrollmentTxnId,
+        updateEnrollmentTxnId,
+        isEnrollmentOtpResending,
+        updateEnrollmentOtpResending,
         activeUser,
 
         // Utils

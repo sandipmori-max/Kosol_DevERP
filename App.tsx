@@ -215,20 +215,20 @@ const AppContent = () => {
       const initialNotification =
         await notifee?.getInitialNotification();
 
-      if (initialNotification) {
+      // if (initialNotification) {
 
-        const screen =
-          initialNotification?.notification?.data?.screen;
+      //   const screen =
+      //     initialNotification?.notification?.data?.screen;
 
-        if (screen) {
-          navigate(
-            screen,
-            initialNotification?.notification?.data,
-          );
-        }
-      } else {
-        console.log('NORMAL APP LAUNCH');
-      }
+      //   if (screen) {
+      //     navigate(
+      //       screen,
+      //       initialNotification?.notification?.data,
+      //     );
+      //   }
+      // } else {
+      //   console.log('NORMAL APP LAUNCH');
+      // }
     };
 
     initNotifications();
@@ -276,17 +276,17 @@ const AppContent = () => {
       notifee.onForegroundEvent(({ type, detail }) => {
         const data = detail.notification?.data;
 
-        switch (type) {
-          case EventType.PRESS:
-            navigate(data?.screen, data);
-            break;
+        // switch (type) {
+        //   case EventType.PRESS:
+        //     navigate(data?.screen, data);
+        //     break;
 
-          case EventType.ACTION_PRESS:
-            if (detail.pressAction.id === 'open') {
-              navigate(data?.screen, data);
-            }
-            break;
-        }
+        //   case EventType.ACTION_PRESS:
+        //     if (detail.pressAction.id === 'open') {
+        //       navigate(data?.screen, data);
+        //     }
+        //     break;
+        // }
       });
 
     // Background Notification Click
@@ -294,7 +294,7 @@ const AppContent = () => {
       onNotificationOpenedAppListener(remoteMessage => {
         const screen = remoteMessage?.data?.screen;
 
-        navigate(screen, remoteMessage?.data);
+        // navigate(screen, remoteMessage?.data);
       });
 
     return () => {

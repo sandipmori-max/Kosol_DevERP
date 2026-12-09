@@ -33,36 +33,10 @@ export const authByAbdmApi =
             _extraOptions,
             baseQuery
           ) {
-            console.log(
-              "========== AUTH BY ABDM =========="
-            );
-
-            console.log(
-              "Request URL =>",
-              END_POINTS.authByAbdm
-            );
-
-            console.log(
-              "Request Method => POST"
-            );
-
-            console.log(
-              "Request Body =>",
-              JSON.stringify(
-                body,
-                null,
-                2
-              )
-            );
-
             // MOCK RESPONSE
             if (
               MOCK_AUTH_BY_ABDM
             ) {
-              console.log(
-                "========== MOCK AUTH BY ABDM RESPONSE =========="
-              );
-
               return {
                 data: {
                   txnId:
@@ -93,60 +67,26 @@ export const authByAbdmApi =
           },
 
           async onQueryStarted(
-            arg,
+            _arg,
             {
               queryFulfilled,
             }
           ) {
-            console.log(
-              "========== AUTH BY ABDM onQueryStarted =========="
-            );
-
-            console.log(
-              "Request Argument =>",
-              JSON.stringify(
-                arg,
-                null,
-                2
-              )
-            );
-
             try {
-              const result =
-                await queryFulfilled;
-
-              console.log(
-                "Full Query Result =>",
-                JSON.stringify(
-                  result,
-                  null,
-                  2
-                )
-              );
-
-              console.log(
-                "Response Data => 0 00 0 0 0 ",
-                JSON.stringify(
-                  result.data,
-                  null,
-                  2
-                )
-              );
+              const { data } = await queryFulfilled;
 
               if (
-                result.data
-                  ?.authResult ===
+                data?.authResult ===
                 "success"
               ) {
                 showToast(
                   "success",
                   "Success",
-                  result.data
-                    ?.message
+                  data?.message
                 );
               }
             } catch (
-              error: any
+              error
             ) {
               showToast(
                 "error",
@@ -154,14 +94,6 @@ export const authByAbdmApi =
                 getErrorMessage(
                   error
                 )
-              );
-
-              console.log(
-                "========== AUTH BY ABDM ERROR =========="
-              );
-
-              console.log(
-                error
               );
             }
           },

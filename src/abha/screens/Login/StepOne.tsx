@@ -57,13 +57,25 @@ const StepOne = ({
         part3: string,
     ) => {
         const aadhaarNumber = part1 + part2 + part3;
-        console.log("aadhaarNumberaadhaarNumberaadhaarNumberaadhaarNumber", aadhaarNumber)
         setStepOne(prev => ({
             ...prev,
             aadhaarNumber,
         }));
+        setLoginValue(aadhaarNumber);
     };
- console.log("stepOnestepOnestepOnestepOnestepOnestepOne", stepOne)
+
+    const handleAadhaarPartChange = (
+        part: "part1" | "part2" | "part3",
+        text: string,
+    ) => {
+        const updated = {
+            ...aadhaar,
+            [part]: text.replace(/\D/g, ""),
+        };
+        setAadhaar(updated);
+        updateAadhaar(updated.part1, updated.part2, updated.part3);
+    };
+
     return (
         <>
             <View style={styles.card}>
@@ -92,18 +104,8 @@ const StepOne = ({
                         value={aadhaar.part1}
                         secureTextEntry={!showAadhaar}
                         onChangeText={(text) => {
-                            const value = text.replace(/\D/g, "");
-                            setAadhaar(prev => {
-                                const updated = { ...prev, part1: value };
-                                updateAadhaar(
-                                    updated.part1,
-                                    updated.part2,
-                                    updated.part3,
-                                );
-                                return updated;
-                            });
-
-                            if (value.length === 4) {
+                            handleAadhaarPartChange("part1", text);
+                            if (text.replace(/\D/g, "").length === 4) {
                                 input2Ref.current?.focus();
                             }
                         }}
@@ -158,18 +160,8 @@ const StepOne = ({
                         }}
                         secureTextEntry={!showAadhaar}
                         onChangeText={(text) => {
-                            const value = text.replace(/\D/g, "");
-                            setAadhaar(prev => {
-                                const updated = { ...prev, part2: value };
-                                updateAadhaar(
-                                    updated.part1,
-                                    updated.part2,
-                                    updated.part3,
-                                );
-
-                                return updated;
-                            });
-                            if (value.length === 4) {
+                            handleAadhaarPartChange("part2", text);
+                            if (text.replace(/\D/g, "").length === 4) {
                                 input3Ref.current?.focus();
                             }
                         }}
@@ -216,17 +208,7 @@ const StepOne = ({
                             }
                         }}
                         onChangeText={(text) => {
-                            const value = text.replace(/\D/g, "");
-                            setAadhaar(prev => {
-                                const updated = { ...prev, part3: value };
-                                updateAadhaar(
-                                    updated.part1,
-                                    updated.part2,
-                                    updated.part3,
-                                );
-                                return updated;
-                            });
-
+                            handleAadhaarPartChange("part3", text);
                         }}
                         secureTextEntry={!showAadhaar}
                     />

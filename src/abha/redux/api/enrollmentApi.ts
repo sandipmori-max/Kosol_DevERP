@@ -26,30 +26,8 @@ export const enrollmentApi = baseApi.injectEndpoints({
         _extraOptions,
         baseQuery
       ) {
-        console.log(
-          "========== ENROLLMENT REQUEST OTP =========="
-        );
-
-        console.log(
-          "Request URL =>",
-          END_POINTS.enrollmentRequestOtp
-        );
-
-        console.log(
-          "Request Method => POST"
-        );
-
-        console.log(
-          "Request Body =>",
-          JSON.stringify(body, null, 2)
-        );
-
         // MOCK RESPONSE
         if (MOCK_ENROLLMENT_OTP) {
-          console.log(
-            "========== MOCK ENROLLMENT RESPONSE =========="
-          );
-
           return {
             data: {
               txnId:
@@ -59,9 +37,7 @@ export const enrollmentApi = baseApi.injectEndpoints({
             },
           };
         }
-console.log(
-            "========== body body body ==========", body
-          );
+
         // ACTUAL API CALL
         return await baseQuery({
           url: `${BASE_URL_API}${END_POINTS.enrollmentRequestOtp}`,
@@ -71,74 +47,24 @@ console.log(
       },
 
       async onQueryStarted(
-        arg,
+        _arg,
         {
           dispatch,
           queryFulfilled,
         }
       ) {
-        console.log(
-          "========== ENROLLMENT onQueryStarted =========="
-        );
-
-        console.log(
-          "Request Argument =>",
-          JSON.stringify(arg, null, 2)
-        );
-
         try {
-          const result =
-            await queryFulfilled;
-
-          console.log(
-            "Full Query Result =>",
-            JSON.stringify(
-              result,
-              null,
-              2
-            )
-          );
-
-          const { data } = result;
-console.log(
-            "Response Data qqqqq =>",
-             data
-          );
-          console.log(
-            "Response Data => 1 2 1 2 1 2 1 2 1 2 1 2 1 2 1 2 ",
-            JSON.stringify(
-              data,
-              null,
-              2
-            )
-          );
+          const { data } = await queryFulfilled;
 
           if (data?.txnId) {
-            dispatch(
-              setTxnId(data.txnId)
-            );
-
-            console.log(
-              "Enrollment txnId saved =>",
-              data.txnId
-            );
+            dispatch(setTxnId(data.txnId));
           }
-        } catch (error: any) {
-
-          console.log(
-            "========== error error error ==========", error
-          );
+        } catch (error) {
           showToast(
             "error",
             "Enrollment Failed",
             getErrorMessage(error)
           );
-
-          console.log(
-            "========== ENROLLMENT API ERROR =========="
-          );
-
-          console.log(error);
         }
       },
     }),
@@ -153,7 +79,7 @@ console.log(
   switch (enrollmentType) {
     case "Aadhaar Number":
       return {
-        txnId: txnId || "",
+        txnId: "",
         scope: ["abha-enrol"],
         loginHint: "aadhaar",
         loginId: encryptedValue,

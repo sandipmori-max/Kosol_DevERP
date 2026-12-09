@@ -26,30 +26,8 @@ export const loginApi = baseApi.injectEndpoints({
         _extraOptions,
         baseQuery
       ) {
-        console.log(
-          "========== REQUEST OTP =========="
-        );
-
-        console.log(
-          "Request URL =>",
-          END_POINTS.requestOtp
-        );
-
-        console.log(
-          "Request Method => POST"
-        );
-
-        console.log(
-          "Request Body =>",
-          JSON.stringify(body, null, 2)
-        );
-
         // MOCK RESPONSE
         if (MOCK_REQUEST_OTP) {
-          console.log(
-            "========== MOCK REQUEST OTP RESPONSE =========="
-          );
-
           return {
             data: {
               txnId:
@@ -69,114 +47,24 @@ export const loginApi = baseApi.injectEndpoints({
       },
 
       async onQueryStarted(
-        arg,
+        _arg,
         {
           dispatch,
           queryFulfilled,
         }
       ) {
-        console.log(
-          "========== REQUEST OTP onQueryStarted =========="
-        );
-
-        console.log(
-          "Request Argument =>",
-          JSON.stringify(arg, null, 2)
-        );
-
         try {
-          const result =
-            await queryFulfilled;
-
-          console.log(
-            "Full Query Result =>",
-            JSON.stringify(
-              result,
-              null,
-              2
-            )
-          );
-
-          const { data } = result;
-
-          console.log(
-            "Response Data =>8 8 8 8 8 8 8 8 8 8 ", data, 
-            JSON.stringify(
-              data,
-              null,
-              2
-            )
-          );
+          const { data } = await queryFulfilled;
 
           if (data?.txnId) {
-            dispatch(
-              setTxnId(data.txnId)
-            );
-
-            console.log(
-              "Login txnId saved =>",
-              data.txnId
-            );
-          } else {
-            console.log(
-              "txnId not found in response"
-            );
+            dispatch(setTxnId(data.txnId));
           }
-          
         } catch (error: any) {
-          const errorData =
-            error?.error?.data ||
-            error?.data;
-
           showToast(
             "error",
             "Login Failed",
             getErrorMessage(error)
           );
-
-          console.log(
-            "========== REQUEST OTP ERROR =========="
-          );
-
-          console.log(
-            "Raw Error =>",
-            error
-          );
-
-          console.log(
-            "Error Data =>",
-            JSON.stringify(
-              errorData,
-              null,
-              2
-            )
-          );
-
-          // ABDM Error Handling
-          if (
-            errorData?.loginId
-          ) {
-            console.log(
-              "Invalid LoginId"
-            );
-          }
-
-          if (
-            errorData?.loginHint
-          ) {
-            console.log(
-              "Invalid Login Hint"
-            );
-          }
-
-          if (
-            errorData?.code ===
-            "900900"
-          ) {
-            console.log(
-              "Invalid Access Token"
-            );
-          }
         }
       },
     }),

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   SafeAreaView,
@@ -16,6 +17,7 @@ import { encryptData } from '../../utils/encrypt';
 import { useDispatch, useSelector } from 'react-redux';
 import { getPayload, useRequestOtpMutation } from '../../redux/api/loginApi';
 import { hideLoader, showLoader } from '../../redux/slices/loaderSlice';
+import { setTxnId } from '../../redux/slices/abhaSlice';
 import { showToast } from '../../utils/toast';
 import MaterialIcons from "@react-native-vector-icons/material-icons";
 import { getEnrollmentPayload, useEnrollmentRequestOtpMutation } from '../../redux/api/enrollmentApi';
@@ -44,6 +46,11 @@ import { ERP_COLOR_CODE } from '../../../utils/constants';
 import ABHACard from './ABHACard';
 import { useCreateSessionMutation } from '../../redux/api/sessionApi';
 
+const ADDRESS_OTP_METHODS = [
+  { authMethod: "AADHAAR_OTP", label: "Aadhaar OTP" },
+  { authMethod: "MOBILE_OTP", label: "Mobile OTP" },
+] as const;
+
 const LoginScreen = () => {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -54,13 +61,17 @@ const LoginScreen = () => {
     (state: any) => state.abhaauth.publicKey
   );
 
-  console.log("publicKeypublicKeypublicKey", publicKey)
   const { txnId } = useSelector((state: any) => state.abha);
   const { loginType, isFromRegister = false, isFromCreate = false, isFromMobileRegister = false, isFromForgotAbhaNumber = false, isFromForgotAbhaNumberWithType = false, } = route.params ?? {};
 
 
-  const [searchProfile, setSearchProfile] = useState()
+  const [searchProfile, setSearchProfile] = useState<{
+    abhaAddress?: string;
+    authMethods?: string[];
+  }>()
   const [showSearchProfile, setShowSearchProfile] = useState(false)
+  const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
+  const loginSubmissionInProgress = useRef(false);
   const {
     stepOne, setStepOne, stepTwo, setStepTwo, stepThree, setStepThree, stepFour,
     stepOneDL, setStepOneDL, currentStep, setCurrentStep,
@@ -78,6 +89,8 @@ const LoginScreen = () => {
     validationErrors, setValidationErrors,
     stepTwoRef, handleSelect, handleSteps, handleOTPVerify,
     shouldShowTerms, termsText, validationConfig,
+    enrollmentTxnId, updateEnrollmentTxnId,
+    isEnrollmentOtpResending, updateEnrollmentOtpResending,
   } = useLoginFlow({
     loginType, isFromRegister, isFromCreate, isFromMobileRegister, isFromForgotAbhaNumber, isFromForgotAbhaNumberWithType,
   });
@@ -99,6 +112,24 @@ const LoginScreen = () => {
   const [requestEmailVerificationLink,] = useRequestEmailVerificationLinkMutation();
   const [enrolSuggestion,] = useEnrolSuggestionMutation();
   const [dlEnrollmentRequestOtp,] = useDlEnrollmentRequestOtpMutation();
+  const availableAddressOtpMethods = useMemo(() => {
+    if (!Array.isArray(searchProfile?.authMethods)) {
+      return ADDRESS_OTP_METHODS;
+    }
+
+    const supportedAuthMethods = searchProfile.authMethods.filter(
+      (method): method is string => typeof method === "string",
+    );
+    const availableMethods = new Set(supportedAuthMethods.map(method =>
+      method.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+    ));
+    const filteredMethods = ADDRESS_OTP_METHODS.filter(method => {
+      const methodName = method.authMethod.replace(/[^A-Z0-9]/g, "");
+      const shortName = method.authMethod.replace("_OTP", "");
+      return availableMethods.has(methodName) || availableMethods.has(shortName);
+    });
+    return filteredMethods;
+  }, [searchProfile?.authMethods]);
 
   const placeholder = useMemo(
     () => getLoginPlaceholder(loginType),
@@ -135,7 +166,9 @@ const LoginScreen = () => {
             loginType={loginType}
             loginValue={loginValue}
             publicKey={publicKey}
-            txnId={txnId}
+            txnId={enrollmentTxnId}
+            onTxnIdChange={updateEnrollmentTxnId}
+            onResendStateChange={updateEnrollmentOtpResending}
           />
         </>;
 
@@ -150,7 +183,8 @@ const LoginScreen = () => {
             setStepThree={setStepThree}
             loginType={loginType}
             publicKey={publicKey}
-            txnId={txnId}
+            txnId={enrollmentTxnId}
+            onTxnIdChange={updateEnrollmentTxnId}
             enrollmentRequestOtp={enrollmentRequestOtp}
             getEmailVerificationLinkPayload={getEmailVerificationLinkPayload}
             mobileNumer={stepTwo?.stepTwoMobileNumber}
@@ -400,11 +434,13 @@ const LoginScreen = () => {
                   }]}>
                     <View />
                     <TouchableOpacity
+                      disabled={currentStep === 2 && isEnrollmentOtpResending}
                       onPress={async () => {
                         handleSteps()
                       }}
                       style={[styles.nextButton, {
-                        backgroundColor: ERP_COLOR_CODE.ERP_APP_COLOR
+                        backgroundColor: ERP_COLOR_CODE.ERP_APP_COLOR,
+                        opacity: currentStep === 2 && isEnrollmentOtpResending ? 0.6 : 1,
                       }]}
                     >
                       <Text style={{ color: '#FFF', fontWeight: '600', fontSize: 16 }}>
@@ -536,7 +572,6 @@ const LoginScreen = () => {
                                   setShowValidationSheet(true); // Bottom Sheet open
                                   return;
                                 }
-                                console.log(result.data);
                               }
                             } catch (error) {
                               showToast('error', `${error}`)
@@ -788,32 +823,28 @@ const LoginScreen = () => {
                 showSearchProfile && <ABHACard abhaData={searchProfile} />
               }
 
-              {loginType === 'ABHA Address' && (
+              {loginType === 'ABHA Address' && showSearchProfile && (
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>
                     Validate Using <Text style={{ color: 'red' }}>*</Text>
                   </Text>
 
                   <View style={{ flexDirection: 'row' }}>
-                    <RadioItem
-                      title="Aadhaar OTP"
-                      selected={otpMethod === 'Aadhaar OTP'}
-                      onPress={() =>
-                        setOtpMethod(
-                          'Aadhaar OTP',
-                        )
-                      }
-                    />
-                    <View style={{ width: 18 }} />
-                    <RadioItem
-                      title="Mobile OTP"
-                      selected={otpMethod === 'Mobile OTP'}
-                      onPress={() =>
-                        setOtpMethod(
-                          'Mobile OTP',
-                        )
-                      }
-                    />
+                    {availableAddressOtpMethods.map((method, index) => (
+                      <React.Fragment key={method.authMethod}>
+                        {index > 0 && <View style={{ width: 18 }} />}
+                        <RadioItem
+                          title={method.label}
+                          selected={otpMethod === method.label}
+                          onPress={() => setOtpMethod(method.label)}
+                        />
+                      </React.Fragment>
+                    ))}
+                    {availableAddressOtpMethods.length === 0 && (
+                      <Text style={styles.hintText}>
+                        No supported OTP method is available for this ABHA address.
+                      </Text>
+                    )}
                   </View>
                 </View>
               )}
@@ -858,42 +889,62 @@ const LoginScreen = () => {
             </ScrollView>
             <View style={styles.bottomBar}>
               <TouchableOpacity
+                disabled={isSubmittingLogin || isLoading}
                 style={[
                   styles.continueBtn,
                   {
                     backgroundColor: ERP_COLOR_CODE.ERP_APP_COLOR
-                  }
+                  },
+                  (isSubmittingLogin || isLoading) && { opacity: 0.6 },
                 ]}
                 onPress={async () => {
+                  if (loginSubmissionInProgress.current) {
+                    return;
+                  }
+                  loginSubmissionInProgress.current = true;
+                  setIsSubmittingLogin(true);
                   try {
 
                     if (loginType === 'ABHA Address' && showSearchProfile && searchProfile) {
+                      if (
+                        !availableAddressOtpMethods.some(
+                          method => method.label === otpMethod,
+                        )
+                      ) {
+                        showToast(
+                          "error",
+                          "Please select an available OTP method.",
+                        );
+                        return;
+                      }
                       await createSession()
                         .unwrap();
                       const encryptedValue = encryptData(searchProfile?.abhaAddress, publicKey,);
 
                       const payload: any = getPayloadData(otpMethod, encryptedValue)
-                      console.log("payload + + + + + + getPayloadData + + + + ", payload)
                       const result = await abhaAddressRequestOtp(payload).unwrap();
 
-                      console.log("result+++++++++++++++", result)
+                      if (!result?.txnId) {
+                        showToast(
+                          "error",
+                          "ABHA did not return an OTP transaction ID.",
+                        );
+                        return;
+                      }
+                      dispatch(setTxnId(result.txnId));
                       showToast(
                         "success",
                         result?.message || "OTP sent successfully"
                       );
-                      setTimeout(() => {
-                        navigation.replace('OtpVerification', {
-                          loginType,
-                          mobileNumber: loginValue,
-                          loginValue: loginValue,
-                          txnId: txnId,
-                          otpMethod: otpMethod,
-                          result: result,
-                          payload: payload
-                        });
-
-
-                      }, 1000);
+                      navigation.replace('OtpVerification', {
+                        loginType,
+                        mobileNumber: loginValue,
+                        loginValue,
+                        txnId: result.txnId,
+                        otpMethod,
+                        result,
+                        payload,
+                      });
                       return;
                     }
                     const errors = validateForm(
@@ -903,7 +954,8 @@ const LoginScreen = () => {
                       isAgreed,
                       captchaValue,
                       captcha,
-                      otpMethod
+                      otpMethod,
+                      loginType !== 'ABHA Address' || showSearchProfile,
                     );
 
                     if (errors.length > 0) {
@@ -957,12 +1009,9 @@ const LoginScreen = () => {
                           }).unwrap();
 
 
-                        console.log(
-                          "SUCCESS => + + + + + + + + + + + + + +",
-                          response
-                        );
                         setShowSearchProfile(true)
                         setSearchProfile(response)
+                        setOtpMethod("");
 
                         return;
 
@@ -970,7 +1019,6 @@ const LoginScreen = () => {
                       } else {
                         await createSession()
                           .unwrap();
-                        console.log("publicKeypublicKeypublicKey", publicKey)
                         const encryptedValue = encryptData(loginValue, publicKey,);
                         const payloadPassed = getPayload(
                           loginType === 'Forgot ABHA Number' ? validationMethod : loginType,
@@ -978,6 +1026,13 @@ const LoginScreen = () => {
                           txnId,
                         );
                         const result = await requestOtp(payloadPassed).unwrap();
+                        if (!result?.txnId) {
+                          showToast(
+                            "error",
+                            "ABDM did not return an OTP transaction ID.",
+                          );
+                          return;
+                        }
                         showToast(
                           "success",
                           result?.message || "OTP sent successfully"
@@ -987,7 +1042,7 @@ const LoginScreen = () => {
                             loginType,
                             mobileNumber: loginValue,
                             loginValue: loginValue,
-                            txnId: txnId,
+                            txnId: result.txnId,
                             validationMethod: validationMethod,
                             result: result
                           });
@@ -996,19 +1051,25 @@ const LoginScreen = () => {
 
                     }
                   } catch (error) {
-                    console.log("error -------------- ", error)
                     dispatch(hideLoader());
                   } finally {
                     dispatch(hideLoader());
+                    loginSubmissionInProgress.current = false;
+                    setIsSubmittingLogin(false);
                   }
                 }}
               >
-                <Text style={styles.continueText}>
-                  {
-                    loginType === 'ABHA Address' && !showSearchProfile ? 'Search' : isFromCreate ? "Next" : "Continue"
-                  }
-
-                </Text>
+                {(isSubmittingLogin || isLoading) ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.continueText}>
+                    {loginType === 'ABHA Address' && !showSearchProfile
+                      ? 'Search'
+                      : isFromCreate
+                        ? 'Next'
+                        : 'Continue'}
+                  </Text>
+                )}
               </TouchableOpacity>
 
 

@@ -3,6 +3,7 @@ package com.kosol
 import android.app.Application
 import com.kosol.location.LocationPackage
 import com.kosol.docscanner.DocumentScannerPackage
+import com.kosol.voicerecorder.VoiceRecorderPackage
 
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -21,6 +22,7 @@ import com.facebook.react.defaults.DefaultReactNativeHost
         PackageList(this).packages.apply {
           add(LocationPackage())
           add(DocumentScannerPackage())
+          add(VoiceRecorderPackage())
         }
 
       override fun getJSMainModuleName(): String = "index"

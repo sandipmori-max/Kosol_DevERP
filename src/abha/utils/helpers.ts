@@ -51,7 +51,8 @@ export const validateForm = (
   isAgreed,
   captchaValue,
   captcha,
-  otpMethod
+  otpMethod,
+  requireOtpMethod = true,
 ) => {
   const errors: string[] = [];
 
@@ -79,7 +80,7 @@ export const validateForm = (
     !loginValue.includes("@")
   ) {
     errors.push("Please enter a valid ABHA Address.");
-  }  if (loginType === 'ABHA Address' && !otpMethod){
+  }  if (loginType === 'ABHA Address' && requireOtpMethod && !otpMethod){
     errors.push("Please select validate method.")
   }
 
@@ -240,7 +241,6 @@ export const getIsFormValid = (loginType, loginValue, isFromForgotAbhaNumber, is
 };
 
 export const getErrorMessage = (error: any) => {
-  console.log("========== ABHA AgetErrorMessage ==========" , error);
   return (
     (typeof error?.error === "string" ? error.error : undefined) ||
     error?.data?.message ||
@@ -307,7 +307,7 @@ export const getErrorMessage = (error: any) => {
 
 
 //X-CM-ID
-export const CLIENT_ID = 'SBX_000704'
+export const CLIENT_ID = "SBX_000704";
 //SBXID_042942
 //SBX_000051
 //SBX_000704
@@ -327,8 +327,7 @@ export const M2_BASE_URL_API = "https://dev.abdm.gov.in/api/hiecm/v3/"
 export const M2_BASE_URL_API_HIP = "https://dev.abdm.gov.in/api/hiecm/hip/v3/"
 
 export const BASE_URL_PUBLIC_API = 'https://dev.abdm.gov.in/api/hiecm/gateway/v3/'
-export const M2_CALLBACK_API_BASE_URL =
-  'https://stingily-varying-bloomers.ngrok-free.dev';
+export const M2_CALLBACK_API_BASE_URL = "https://stingily-varying-bloomers.ngrok-free.dev";
 
 export const TERMS_ONE = `I hereby declare that I am voluntarily sharing my
                     Aadhaar Number and demographic information issued
@@ -506,8 +505,11 @@ export const getLoginKeyboardType = (
 };
 
 export const getPayloadForProfile = (stepOne, stepTwo, stepThree, stepFour, responseProfile, abhaResult, txnId) => {
-  const { status, ...restData } = responseProfile?.data || {};
-  const { name, ...restNameData } = responseProfile?.data || {};
+  const profileData = responseProfile?.data ?? responseProfile ?? {};
+  const localizedDetails = profileData.localizedDetails || {};
+  const authMethods = Array.isArray(profileData.authMethods)
+    ? profileData.authMethods
+    : [];
   const payload = {
     aadharNumber: stepOne?.aadhaarNumber,
     communicationMobile: stepTwo?.stepTwoMobileNumber,
@@ -515,10 +517,9 @@ export const getPayloadForProfile = (stepOne, stepTwo, stepThree, stepFour, resp
     userName: stepFour?.userName,
     ...responseProfile,
     data: {
-      ...restData,
-      ...restNameData,
-      abhaName: name,
-      profileStatus: status,
+      ...profileData,
+      abhaName: profileData.abhaName ?? profileData.name,
+      profileStatus: profileData.profileStatus ?? profileData.status,
     },
     isNew: abhaResult?.isNew,
     expiresIn: abhaResult?.tokens?.expiresIn,
@@ -529,7 +530,7 @@ export const getPayloadForProfile = (stepOne, stepTwo, stepThree, stepFour, resp
   };
   const payloadRow = {
     "patientabhaid": "",
-    "abhanumber": payload.data.ABHANumber,
+    "abhanumber": payload.data.ABHANumber ?? payload.data.abhaNumber,
     "abhaname": payload.data.abhaName,
     "aadharnumber": payload.aadharNumber,
     "firstname": payload.data.firstName,
@@ -551,7 +552,7 @@ export const getPayloadForProfile = (stepOne, stepTwo, stepThree, stepFour, resp
     "districtcode": payload.data.districtCode,
 
     "subdistrictname": payload.data.subdistrictName,
-    "pincode": payload.data.pincode,
+    "pincode": payload.data.pincode ?? payload.data.pinCode,
 
     "message": "",
     "txnid": payload.txnId,
@@ -564,24 +565,24 @@ export const getPayloadForProfile = (stepOne, stepTwo, stepThree, stepFour, resp
     "preferredabhaaddress": payload.data.preferredAbhaAddress,
 
     "photo": payload.data.photo,
-    "profilephoto": `profilephoto.jpeg;data:image/jpeg;base64,${payload.data.profilePhoto}`,
-    "kycphoto": `kycphoto.jpeg;data:image/jpeg;base64,${payload.data.kycPhoto}`,
+    "profilephoto": `profilephoto.jpeg;data:image/jpeg;base64,${payload.data.profilePhoto || ""}`,
+    "kycphoto": `kycphoto.jpeg;data:image/jpeg;base64,${payload.data.kycPhoto || ""}`,
 
-    "localizedname": payload.data.localizedDetails.name,
-    "localizedgender": payload.data.localizedDetails.gender,
-    "localizedtownname": payload.data.localizedDetails.townName,
-    "localizeddistrictname": payload.data.localizedDetails.districtName,
-    "localizedvillagename": payload.data.localizedDetails.villageName,
-    "localizedstatename": payload.data.localizedDetails.stateName,
-    "phraddress": payload.data.phraddress,
-    "authmethods": payload.data.authMethods.join(","),
+    "localizedname": localizedDetails.name,
+    "localizedgender": localizedDetails.gender,
+    "localizedtownname": localizedDetails.townName,
+    "localizeddistrictname": localizedDetails.districtName,
+    "localizedvillagename": localizedDetails.villageName,
+    "localizedstatename": localizedDetails.stateName,
+    "phraddress": payload.data.phraddress ?? payload.data.phrAddress,
+    "authmethods": authMethods.join(","),
     "tags": payload.data.tags,
     "rawresponse": "",
-    "localizedlabels": payload.data.localizedDetails.localizedLabels,
+    "localizedlabels": localizedDetails.localizedLabels,
     "registrationsource": "",
     "profilestatus": payload.data.profileStatus,
-    "abhatype": payload.data.abhatype,
-    "abhastatus": payload.data.status,
+    "abhatype": payload.data.abhatype ?? payload.data.abhaType,
+    "abhastatus": payload.data.status ?? payload.data.abhaStatus,
     "verificationtype": payload.data.verificationType,
     "verificationstatus": payload.data.verificationStatus,
     "iskycverified": payload.data.kycVerified,

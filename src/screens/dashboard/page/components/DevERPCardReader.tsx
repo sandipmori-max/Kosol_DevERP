@@ -3598,6 +3598,19 @@ const DevBusinessCardView = ({
     return `${base}?cb=${cacheBuster}`;
   };
 
+  const setImageValue = (
+    imageData: string,
+    mimeType = "image/jpeg"
+  ) => {
+    const imageValue =
+      `${item?.field}.jpeg;data:${mimeType};base64,${imageData}`;
+
+    setBase64(imageValue);
+    setValue({ [item?.field]: imageValue });
+
+    return imageValue;
+  };
+
   // --------------------------------------------------
   // ZOOM
   // --------------------------------------------------
@@ -3810,9 +3823,7 @@ const DevBusinessCardView = ({
 
                 setCacheBuster(Date.now());
 
-                setBase64(
-                  `${item?.field}.jpeg;data:image/jpeg;base64,${finalBase64}`
-                );
+                setImageValue(finalBase64);
 
                 setImageUri(resizedImage.uri);
               } catch (error) {
@@ -3867,9 +3878,7 @@ const DevBusinessCardView = ({
 
           setCacheBuster(Date.now());
 
-          setBase64(
-            `${item?.field}.jpeg;data:${asset.type};base64,${asset.base64}`
-          );
+          setImageValue(asset.base64 || "", asset.type || "image/jpeg");
 
           setImageUri(uri);
         }
@@ -4160,11 +4169,12 @@ const DevBusinessCardView = ({
       }
     }
 
-    setValue(
-      nonEmptyOcrValues(
+    setValue({
+      ...nonEmptyOcrValues(
         bindOcrValuesToControls(result, controls)
-      )
-    );
+      ),
+      [item?.field]: base64,
+    });
 
     return result;
   };
@@ -4389,6 +4399,8 @@ const DevBusinessCardView = ({
 
         setCacheBuster(Date.now());
 
+        let imageValue = "";
+
         if (isFromInvoiceReader) {
           // ------------------------------------------
           // INVOICE READER - REDUCTO OCR
@@ -4410,17 +4422,14 @@ const DevBusinessCardView = ({
               "base64"
             );
 
-            setBase64(
-              `${item?.field}.jpeg; data:image/jpeg;base64,${base64Data}`
-            );
+            imageValue = setImageValue(base64Data);
           } else {
-            setBase64(
-              `${item?.field}.jpeg; data:image/jpeg;base64,${processed[0]?.base64}`
+            imageValue = setImageValue(
+              processed[0]?.base64 || ""
             );
           }
 
           setImageUri(scannedImageUri);
-          setValue(null);
           // Map all available OCR values.
           let mappedResult = nonEmptyOcrValues(
             bindOcrValuesToControls(
@@ -4440,7 +4449,7 @@ const DevBusinessCardView = ({
 
             mappedResult = {
               ...mappedResult,
-              [item.field]: base64,
+              [item.field]: imageValue,
             };
 
             setValue(mappedResult);
@@ -4449,6 +4458,7 @@ const DevBusinessCardView = ({
               mappedResult
             );
           } else {
+            setValue({ [item.field]: imageValue });
             Alert.alert(
               "No details found",
               "The scan did not return recognizable contact details. Please try a clearer image."
@@ -4466,12 +4476,10 @@ const DevBusinessCardView = ({
               "base64"
             );
 
-            setBase64(
-              `${item?.field}.jpeg; data:image/jpeg;base64,${base64Data}`
-            );
+            imageValue = setImageValue(base64Data);
           } else {
-            setBase64(
-              `${item?.field}.jpeg; data:image/jpeg;base64,${processed[0]?.base64}`
+            imageValue = setImageValue(
+              processed[0]?.base64 || ""
             );
           }
 

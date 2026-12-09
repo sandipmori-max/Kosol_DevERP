@@ -4,7 +4,7 @@ import {
   getErrorMessage,
 } from "../../utils/helpers";
 import { showToast } from "../../utils/toast";
-import { setTToken, setRToken } from "../slices/abhaSlice";
+import { setTToken } from "../slices/abhaSlice";
 import { baseApi } from "./baseApi";
 import { API_BOOL, END_POINTS } from "./end_points";
 
@@ -30,9 +30,6 @@ export const loginVerifyUserApi =
         ) {
           const state = _api.getState() as RootState;
           const xtoken = state.abha?.tToken;
-          console.log(
-            "========== LOGIN VERIFY  xtokenxtokenxtokenxtokenxtokenxtokenxtoken ==========", xtoken
-          );
 
           console.log(
             "Request URL =>",
@@ -43,11 +40,6 @@ export const loginVerifyUserApi =
             "Request Method => POST"
           );
 
-          console.log(
-            "Request Body =>",
-            JSON.stringify(body, null, 2)
-          );
-
           if (MOCK_LOGIN_VERIFY_USER) {
             return {
               data: {
@@ -56,6 +48,15 @@ export const loginVerifyUserApi =
                 refreshToken:
                   "mock_refresh_token",
                 refreshExpiresIn: 1296000,
+              },
+            };
+          }
+
+          if (!xtoken) {
+            return {
+              error: {
+                status: "CUSTOM_ERROR",
+                error: "ABHA login token is missing. Verify the OTP again.",
               },
             };
           }
@@ -72,7 +73,7 @@ export const loginVerifyUserApi =
         },
 
         async onQueryStarted(
-          arg,
+          _arg,
           {
             queryFulfilled,
             dispatch
@@ -82,34 +83,11 @@ export const loginVerifyUserApi =
             "========== LOGIN VERIFY USER onQueryStarted =========="
           );
 
-          console.log(
-            "Request Argument =>",
-            JSON.stringify(arg, null, 2)
-          );
-
           try {
             const result =
               await queryFulfilled;
 
-            console.log(
-              "Full Response =>",
-              JSON.stringify(
-                result,
-                null,
-                2
-              )
-            );
-
             const { data } = result;
-
-            console.log(
-              "Response Data =>10 1 0 1 01 01 0 1 0 1 0 1 0 ",
-              JSON.stringify(
-                data,
-                null,
-                2
-              )
-            );
 
             if (data?.token) {
               console.log(
@@ -129,7 +107,6 @@ export const loginVerifyUserApi =
               "========== LOGIN VERIFY USER ERROR =========="
             );
 
-            console.log(error);
           }
         },
       }),

@@ -88,7 +88,8 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
      borderWidth: 0.6,
-    borderColor: ERP_COLOR_CODE.ERP_BORDER_LINE
+    borderColor: ERP_COLOR_CODE.ERP_BORDER_LINE,
+    marginTop: 10
   },
   sectionTitle: {
     fontSize: 16,

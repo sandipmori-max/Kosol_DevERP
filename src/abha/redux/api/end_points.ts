@@ -27,6 +27,8 @@ export const END_POINTS = {
   abhaAddressRequestOtp: "phr/web/login/abha/request/otp",
   abhaAddressVerifyOtp: "phr/web/login/abha/verify",
   profileByToken: "phr/web/login/profile/abha-profile",
+  phrProfileQrCode: "phr/web/login/profile/abha/qr-code",
+  phrProfileCard: "phr/web/login/profile/abha/phr-card",
   generateLinkToken: 'token/generate-token',
   linkCareContext: "link/carecontext",
   notifyLinkContext: "link/context/notify",

@@ -38,6 +38,7 @@ const FaceCameraScreen = ({ navigation, route }: any) => {
     isBackActive,
     isFromAttendance,
     isBusinessCardCapture,
+    isMediaCapture,
   } = route.params;
   const camera = useRef(null);
   const [cameraPosition, setCameraPosition] = useState<"front" | "back">(
@@ -246,6 +247,12 @@ const FaceCameraScreen = ({ navigation, route }: any) => {
       const photoPath = photo?.path;
       if (isBusinessCardCapture) {
         onCapture(photoPath);
+        navigation.goBack();
+        return;
+      }
+
+      if (isMediaCapture) {
+        onCapture(photoPath, photo?.orientation);
         navigation.goBack();
         return;
       }

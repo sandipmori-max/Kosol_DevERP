@@ -150,6 +150,7 @@ const ListScreen = () => {
   console.log("parsedConfig", parsedConfig);
   const navigation = useNavigation();
   const dispatch = useAppDispatch();
+  const [downloadingId, setDownloadingId] = useState<any>(null);
 
   const {
     loading: actionLoader,
@@ -161,6 +162,9 @@ const ListScreen = () => {
   const { t } = useTranslations();
   const [selectedStatus, setSelectedStatus] = useState("All");
   const [loadingListId, setLoadingListId] = useState<string | null>(null);
+  const [downloadModalVisible, setDownloadModalVisible] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [listData, setListData] = useState<any[]>([]);
   const [configData, setConfigData] = useState<any[]>([]);
   const { user, fromDate, toDate, selectedBranchIds } = useAppSelector(
@@ -192,9 +196,9 @@ const ListScreen = () => {
   const [sortingKey, setSortingKey] = useState("");
 
 
-    const [bottomSheetType, setBottomSheetType] = useState('');
+  const [bottomSheetType, setBottomSheetType] = useState('');
   const [showInfoModal, setShowInfoModal] = useState(false);
- 
+
   const [showLoginSheet, setShowLoginSheet] = useState(false);
   const [confirmation, setConfirmation] = useState<any>()
   const [selected, setSelected] = useState<"yes" | "no" | null>(null);
@@ -221,7 +225,7 @@ const ListScreen = () => {
       useNativeDriver: true,
     }).start();
   };
- 
+
   const closeSheet = () => {
     setShowLoginSheet(false);
     setConfirmation(false)
@@ -1778,52 +1782,159 @@ const ListScreen = () => {
                 )}
               </>
             }
-
             {
-              isTableView ? <>
-                <TableView
-                  handleDeleteNotification={handleDeleteNotification}
-                  isFromAlertCard={isFromAlertCard}
-                  configData={configData}
-                  filteredData={filteredData}
-                  loadingListId={loadingListId}
-                  totalAmount={totalAmount}
-                  totalQty={totalQty}
-                  isFromBusinessCard={isFromBusinessCard}
-                  pageParamsName={pageParamsName}
-                  // handleItemPressed={handleItemPressed}
-                  parsedConfig={parsedConfig}
-                  pageName={pageName}
-                  setIsFilterVisible={setIsFilterVisible}
-                  setSearchQuery={setSearchQuery}
-                  handleActionButtonPressed={handleActionButtonPressed}
-                  isLoadingMore={isLoadingMore}
-                  loadMore={loadMore}
-                  primaryGroupKey={primaryGroupKey}
-                  secondaryGroupKey={secondaryGroupKey}
-                />
-              </> :
-                <ReadableView
-                  handleDeleteNotification={handleDeleteNotification}
-                  isFromAlertCard={isFromAlertCard}
-                  configData={configData}
-                  filteredData={filteredData}
-                  loadingListId={loadingListId}
-                  totalAmount={totalAmount}
-                  totalQty={totalQty}
-                  isFromBusinessCard={isFromBusinessCard}
-                  pageParamsName={pageParamsName}
-                  // handleItemPressed={handleItemPressed}
-                  parsedConfig={parsedConfig}
-                  pageName={pageName}
-                  setIsFilterVisible={setIsFilterVisible}
-                  setSearchQuery={setSearchQuery}
-                  handleActionButtonPressed={handleActionButtonPressed}
-                  isLoadingMore={isLoadingMore}
-                  loadMore={loadMore}
-                  handleAbhaClicked={handleAbhaClicked}
-                />
+              isDownloading ? <>
+                <Modal
+                  visible={downloadModalVisible}
+                  transparent
+                  animationType="fade"
+                  statusBarTranslucent
+                  onRequestClose={() => {
+                    // Prevent closing while downloading
+                  }}
+                >
+                  <View
+                    style={{
+                      flex: 1,
+                      backgroundColor: "rgba(0,0,0,0.55)",
+                      justifyContent: "center",
+                      alignItems: "center",
+                      paddingHorizontal: 30,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: "100%",
+                        backgroundColor: theme === "dark" ? "#1e293b" : "#fff",
+                        borderRadius: 16,
+                        padding: 24,
+                        alignItems: "center",
+                        elevation: 10,
+                      }}
+                    >
+                      <ActivityIndicator
+                        size="large"
+                        color={ERP_COLOR_CODE.ERP_COLOR}
+                      />
+
+                      <Text
+                        style={{
+                          fontSize: 17,
+                          fontWeight: "700",
+                          color: theme === "dark" ? "#fff" : "#111827",
+                          marginTop: 18,
+                        }}
+                      >
+                        Downloading File
+                      </Text>
+
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          color: theme === "dark" ? "#cbd5e1" : "#64748b",
+                          marginTop: 6,
+                        }}
+                      >
+                        Please wait while your file is downloading...
+                      </Text>
+
+                      {/* Progress Bar */}
+                      <View
+                        style={{
+                          width: "100%",
+                          height: 9,
+                          backgroundColor: theme === "dark" ? "#475569" : "#e5e7eb",
+                          borderRadius: 10,
+                          marginTop: 24,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: `${downloadProgress}%`,
+                            height: "100%",
+                            backgroundColor: ERP_COLOR_CODE.ERP_COLOR,
+                            borderRadius: 10,
+                          }}
+                        />
+                      </View>
+
+                      <Text
+                        style={{
+                          fontSize: 15,
+                          fontWeight: "700",
+                          color: theme === "dark" ? "#fff" : "#111827",
+                          marginTop: 12,
+                        }}
+                      >
+                        {downloadProgress}%
+                      </Text>
+                    </View>
+                  </View>
+                </Modal>
+              </> : <> {
+                isTableView ? <>
+                  <TableView
+                   downloadModalVisible={downloadModalVisible}
+                    setDownloadModalVisible={setDownloadModalVisible}
+                    downloadProgress={downloadProgress}
+                    setDownloadProgress={setDownloadProgress}
+                    downloadingId={downloadingId}
+                    setDownloadingId={setDownloadingId}
+                    isDownloading={isDownloading}
+                    setIsDownloading={setIsDownloading}
+                    handleDeleteNotification={handleDeleteNotification}
+                    isFromAlertCard={isFromAlertCard}
+                    configData={configData}
+                    filteredData={filteredData}
+                    loadingListId={loadingListId}
+                    totalAmount={totalAmount}
+                    totalQty={totalQty}
+                    isFromBusinessCard={isFromBusinessCard}
+                    pageParamsName={pageParamsName}
+                    // handleItemPressed={handleItemPressed}
+                    parsedConfig={parsedConfig}
+                    pageName={pageName}
+                    setIsFilterVisible={setIsFilterVisible}
+                    setSearchQuery={setSearchQuery}
+                    handleActionButtonPressed={handleActionButtonPressed}
+                    isLoadingMore={isLoadingMore}
+                    loadMore={loadMore}
+                    primaryGroupKey={primaryGroupKey}
+                    secondaryGroupKey={secondaryGroupKey}
+                  />
+                </> :
+                  <ReadableView
+                    downloadModalVisible={downloadModalVisible}
+                    setDownloadModalVisible={setDownloadModalVisible}
+                    downloadProgress={downloadProgress}
+                    setDownloadProgress={setDownloadProgress}
+                    downloadingId={downloadingId}
+                    setDownloadingId={setDownloadingId}
+                    isDownloading={isDownloading}
+                    setIsDownloading={setIsDownloading}
+                    handleDeleteNotification={handleDeleteNotification}
+                    isFromAlertCard={isFromAlertCard}
+                    configData={configData}
+                    filteredData={filteredData}
+                    loadingListId={loadingListId}
+                    totalAmount={totalAmount}
+                    totalQty={totalQty}
+                    isFromBusinessCard={isFromBusinessCard}
+                    pageParamsName={pageParamsName}
+                    // handleItemPressed={handleItemPressed}
+                    parsedConfig={parsedConfig}
+                    pageName={pageName}
+                    setIsFilterVisible={setIsFilterVisible}
+                    setSearchQuery={setSearchQuery}
+                    handleActionButtonPressed={handleActionButtonPressed}
+                    isLoadingMore={isLoadingMore}
+                    loadMore={loadMore}
+                    handleAbhaClicked={handleAbhaClicked}
+                  />
+              } </>
             }
+
 
           </>
           )

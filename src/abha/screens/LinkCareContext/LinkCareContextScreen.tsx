@@ -1,5 +1,5 @@
 import MaterialIcons from '@react-native-vector-icons/material-icons';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     SafeAreaView,
     View,
@@ -21,14 +21,20 @@ import {
     usePollCareContextLinkStatusMutation,
 } from '../../redux/api/linkCareContextApi';
 import { showToast } from '../../utils/toast';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { useCreateSessionMutation } from '../../redux/api/sessionApi';
 import { hideLoader, showLoader } from '../../redux/slices/loaderSlice';
-import { setLinkToken } from '../../redux/slices/abhaSlice';
+import { clearLinkToken } from '../../redux/slices/abhaSlice';
 import {
+    generateGUID,
     getErrorMessage,
     M2_BASE_URL_API_HIP,
 } from '../../utils/helpers';
+import { getSavePagePayload, savePageApi } from '../../redux/api/savePageApi';
+import type { LinkCareContextPayload } from '../../redux/api/linkCareContextApi';
+import { useAppDispatch } from '../../../store/hooks';
+import { getERPListDataThunk } from '../../../store/slices/auth/thunk';
+import { parseERPListRows } from '../../utils/erpRecords';
 
  
 interface CareContextItem {
@@ -80,7 +86,9 @@ const LinkCareContextScreen = ({ route }: any) => {
     const baseURL = useSelector((state: any) => state.auth.user?.companyLink)
     const baseUrl = baseURL.substring(0, baseURL.lastIndexOf("/") + 1);
     const url = new URL(baseUrl).origin;
-    const dispatch = useDispatch();
+    const dispatch = useAppDispatch();
+    const erpToken = useSelector((state: any) => state.auth.user?.token);
+    const selectedXCMID = useSelector((state: any) => state.abha.selectedXCMID);
 
     const [linkCareContext, { isLoading }] =
         useLinkCareContextMutation();
@@ -99,17 +107,167 @@ const LinkCareContextScreen = ({ route }: any) => {
     const [linkStatusMessage, setLinkStatusMessage] = useState('');
     const [isCheckingLinkStatus, setIsCheckingLinkStatus] = useState(false);
     const hasReturnedToList = useRef(false);
-    const careContextList = isAbdmSandbox ? SANDBOX_CARE_CONTEXTS : [];
+    const [careContextList, setCareContextList] = useState<CareContextItem[]>(
+        isAbdmSandbox ? SANDBOX_CARE_CONTEXTS : [],
+    );
+
+    useEffect(() => {
+        if (isAbdmSandbox) {
+            return;
+        }
+
+        let active = true;
+        const loadHospitalCareContexts = async () => {
+            try {
+                const response = await dispatch(getERPListDataThunk({
+                    page: 'CareContext',
+                    fromDate: '',
+                    toDate: '',
+                    param: '',
+                    branch: '',
+                })).unwrap();
+                const rows = parseERPListRows(response, 'care context');
+                const records = rows
+                    .map((row: Record<string, unknown>) => ({
+                        referenceNumber: String(
+                            row.referenceNumber ??
+                            row.carecontextreference ??
+                            row.careContextReference ??
+                            row.referencenumber ??
+                            '',
+                        ).trim(),
+                        display: String(
+                            row.display ??
+                            row.carecontextname ??
+                            row.careContextName ??
+                            row.displayname ??
+                            '',
+                        ).trim(),
+                        hiType: String(
+                            row.hiType ??
+                            row.hitype ??
+                            'HealthDocumentRecord',
+                        ).trim(),
+                    }))
+                    .filter(item =>
+                        item.referenceNumber &&
+                        item.display,
+                    );
+                if (active) {
+                    setCareContextList(records);
+                }
+            } catch (error) {
+                if (active) {
+                    showToast(
+                        'error',
+                        'Care Context Records Failed',
+                        getErrorMessage(error),
+                    );
+                }
+            }
+        };
+        void loadHospitalCareContexts();
+        return () => {
+            active = false;
+        };
+    }, [dispatch]);
 
 
     const getValue = (fieldName: any) => {
-        if (abhaDetail.length === 0) {
+        if (!Array.isArray(abhaDetail) || abhaDetail.length === 0) {
             return;
         }
         const fieldMap = Object.fromEntries(
             abhaDetail.map(item => [item.field, item.text])
         );
         return fieldMap[fieldName];
+    };
+
+    const saveCareContextStatus = async (
+        requestId: string,
+        payload: LinkCareContextPayload,
+        status: 'pending' | 'linked' | 'failed',
+        linkStatus: string,
+        submittedAt: string,
+    ) => {
+        if (!erpToken) {
+            throw new Error('ERP session token is unavailable.');
+        }
+
+        const updatedAt = new Date().toISOString();
+        const careContexts = payload.patient.flatMap(group =>
+            group.careContexts.map(context => ({
+                ...context,
+                hiType: group.hiType,
+            })),
+        );
+        const record = {
+            lcid: '',
+            requestid: requestId,
+            patientreference: payload.patient[0]?.referenceNumber ?? '',
+            patientname: [
+                getValue('firstname'),
+                getValue('middlename'),
+                getValue('lastname'),
+            ].filter(Boolean).join(' '),
+            abhanumber: payload.abhaNumber,
+            abhaaddress: payload.abhaAddress,
+            hipid: String(selectedXCMID ?? ''),
+            status: 'A',
+            carecontextcount: String(careContexts.length),
+            carecontexts: JSON.stringify(careContexts),
+            createdat: submittedAt,
+            completedat: status === 'pending' ? '' : updatedAt,
+            errormessage: status === 'failed' ? linkStatus : '',
+        };
+        const request = dispatch(savePageApi.endpoints.savePage.initiate(
+            getSavePagePayload(erpToken, 'LinkCareContextRequest', JSON.stringify(record)),
+        ));
+
+        try {
+            const response = await request.unwrap();
+            if (
+                response.success !== undefined &&
+                Number(response.success) !== 1
+            ) {
+                throw new Error(
+                    response.message || 'The LinkCareContextRequest record could not be saved.',
+                );
+            }
+        } finally {
+            request.reset();
+        }
+    };
+
+    const persistCareContextStatus = async (
+        requestId: string,
+        payload: LinkCareContextPayload,
+        status: 'pending' | 'linked' | 'failed',
+        linkStatus: string,
+        submittedAt: string,
+    ): Promise<boolean> => {
+        try {
+            await saveCareContextStatus(
+                requestId,
+                payload,
+                status,
+                linkStatus,
+                submittedAt,
+            );
+            return true;
+        } catch (error) {
+            console.error('[ABHA care context] ERP persistence failed', {
+                requestId,
+                status,
+                name: error instanceof Error ? error.name : 'UnknownError',
+            });
+            showToast(
+                'error',
+                'Care Context Status Not Saved',
+                getErrorMessage(error),
+            );
+            return false;
+        }
     };
 
     const buildPayload = (
@@ -229,7 +387,9 @@ const LinkCareContextScreen = ({ route }: any) => {
         }
     };
 
-    const waitForCareContextStatus = async (requestId: string) => {
+    const waitForCareContextStatus = async (
+        requestId: string,
+    ): Promise<CareContextLinkStatusResponse | undefined> => {
         const deadline = Date.now() + CARE_CONTEXT_STATUS_POLL_TIMEOUT_MS;
         if (!hasReturnedToList.current) {
             setIsCheckingLinkStatus(true);
@@ -239,7 +399,7 @@ const LinkCareContextScreen = ({ route }: any) => {
             while (Date.now() < deadline) {
                 const result = await pollCareContextLinkStatus(requestId).unwrap();
                 if (applyCareContextStatus(result)) {
-                    return;
+                    return result;
                 }
 
                 await new Promise<void>(resolve =>
@@ -252,12 +412,14 @@ const LinkCareContextScreen = ({ route }: any) => {
                     'Still waiting for ABDM. Use Check Link Status to check again.',
                 );
             }
+            return undefined;
         } catch {
             if (!hasReturnedToList.current) {
                 setLinkStatusMessage(
                     'The request is pending, but its status could not be checked. Try again.',
                 );
             }
+            return undefined;
         } finally {
             if (!hasReturnedToList.current) {
                 setIsCheckingLinkStatus(false);
@@ -287,15 +449,6 @@ const LinkCareContextScreen = ({ route }: any) => {
     };
 
     const onLinkCareContext = async () => {
-        if (!isAbdmSandbox) {
-            showToast(
-                'error',
-                'Care Context records unavailable',
-                'Only sandbox demo records are configured. Connect the hospital records API before using real-patient Care Contexts.',
-            );
-            return;
-        }
-
         if (linkStatus === 'pending' && linkRequestId) {
             await pollCareContextStatus(linkRequestId);
             return;
@@ -311,32 +464,73 @@ const LinkCareContextScreen = ({ route }: any) => {
         setLinkStatusMessage('');
         hasReturnedToList.current = false;
         let linkRequestAccepted = false;
+        let requestWasSaved = false;
+        let payload: LinkCareContextPayload | undefined;
+        const requestId = generateGUID();
+        const submittedAt = new Date().toISOString();
 
         try {
             dispatch(showLoader());
+            if (!erpToken) {
+                throw new Error('ERP session token is unavailable.');
+            }
+
             const selectedItems = careContextList.filter(item =>
                 selectedIds.includes(item.referenceNumber),
             );
-            const payload = buildPayload(selectedItems, {
+            if (selectedItems.length === 0) {
+                throw new Error('The selected care-context records are unavailable.');
+            }
+
+            const requestPayload = buildPayload(selectedItems, {
                 abhaNumber: getValue("abhanumber"),
                 abhaAddress: getValue("preferredabhaaddress"),
                 patientId: getValue("patientabhaid"),
             });
+            payload = requestPayload;
 
-            await createSession().unwrap();
-            const acceptedRequest = await linkCareContext(payload).unwrap();
-            linkRequestAccepted = true;
-            const requestId = acceptedRequest.response.requestId;
+            requestWasSaved = await persistCareContextStatus(
+                requestId,
+                requestPayload,
+                'pending',
+                '',
+                submittedAt,
+            );
+            if (!requestWasSaved) {
+                return;
+            }
 
             setLinkRequestId(requestId);
             setLinkStatus('pending');
             setLinkStatusMessage(
+                'Request is saved. Waiting for ABDM to confirm the link.',
+            );
+
+            await createSession().unwrap();
+            await linkCareContext({
+                requestId,
+                payload: requestPayload,
+            }).unwrap();
+            linkRequestAccepted = true;
+            setLinkStatusMessage(
                 'Request accepted. Waiting for ABDM to confirm the link.',
             );
-            dispatch(setLinkToken(""));
+            dispatch(clearLinkToken());
             dispatch(hideLoader());
             resetToList();
-            await waitForCareContextStatus(requestId);
+            const result = await waitForCareContextStatus(requestId);
+            if (result) {
+                const isLinked =
+                    result.linkStatus?.trim().toLowerCase() ===
+                    'successfully linked care context';
+                await persistCareContextStatus(
+                    requestId,
+                    requestPayload,
+                    isLinked ? 'linked' : 'failed',
+                    result.linkStatus || result.error || 'ABDM could not link the care context.',
+                    submittedAt,
+                );
+            }
         } catch (error) {
             if (linkRequestAccepted) {
                 setLinkStatus('pending');
@@ -344,12 +538,22 @@ const LinkCareContextScreen = ({ route }: any) => {
                     'The request was accepted. Check its status from the List page later.',
                 );
             } else {
+                const message = getErrorMessage(error);
                 setLinkStatus('failed');
-                setLinkStatusMessage(getErrorMessage(error));
+                setLinkStatusMessage(message);
+                if (requestWasSaved && payload) {
+                    await persistCareContextStatus(
+                        requestId,
+                        payload,
+                        'failed',
+                        message,
+                        submittedAt,
+                    );
+                }
             }
         } finally {
             dispatch(hideLoader());
-            dispatch(setLinkToken(""))
+            dispatch(clearLinkToken())
         }
     };
 

@@ -1,5 +1,4 @@
 import {
-  generateGUID,
   getErrorMessage,
   M2_BASE_URL_API_HIP,
   M2_CALLBACK_API_BASE_URL,
@@ -35,6 +34,11 @@ export interface LinkCareContextPayload {
   abhaNumber: string;
   abhaAddress: string;
   patient: PatientCareContext[];
+}
+
+export interface LinkCareContextSubmission {
+  requestId: string;
+  payload: LinkCareContextPayload;
 }
 
 // ==================== RESPONSE ====================
@@ -156,9 +160,18 @@ export const careContextLinkApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     linkCareContext: builder.mutation<
       LinkCareContextResponse,
-      LinkCareContextPayload
+      LinkCareContextSubmission
     >({
-      async queryFn(body, api, _extraOptions, baseQuery) {
+      async queryFn({ requestId, payload: body }, api, _extraOptions, baseQuery) {
+        if (!requestId.trim()) {
+          return {
+            error: {
+              status: 'CUSTOM_ERROR',
+              error: 'A care-context request ID is required.',
+            },
+          };
+        }
+
         if (!M2_CALLBACK_API_BASE_URL) {
           return {
             error: {
@@ -179,8 +192,32 @@ export const careContextLinkApi = baseApi.injectEndpoints({
             },
           };
         }
+        const tokenExpiresAt = Date.parse(
+          state?.abha?.linkTokenExpiresAt || '',
+        );
+        if (!Number.isFinite(tokenExpiresAt) || tokenExpiresAt <= Date.now()) {
+          return {
+            error: {
+              status: 'CUSTOM_ERROR',
+              error: 'The link token has expired. Return to Bridge Services to generate a new one.',
+            },
+          };
+        }
+        if (
+          state?.abha?.linkTokenHipId !== String(selectedXCMID) ||
+          String(state?.abha?.linkTokenAbhaAddress || '').toLowerCase() !==
+            body.abhaAddress.toLowerCase() ||
+          String(state?.abha?.linkTokenAbhaNumber || '').replace(/\D/g, '') !==
+            String(body.abhaNumber).replace(/\D/g, '')
+        ) {
+          return {
+            error: {
+              status: 'CUSTOM_ERROR',
+              error: 'The link token does not match this patient and HIP service. Generate a new token from Bridge Services.',
+            },
+          };
+        }
 
-        const requestId = generateGUID();
         let isRegistered = false;
 
         try {

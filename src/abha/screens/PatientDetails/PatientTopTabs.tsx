@@ -15,6 +15,7 @@ export type PatientTabKey =
     | 'visits'
     | 'careContexts'
     | 'documents'
+    | 'consent'
     | 'abha'
     | 'abdmStatus';
 
@@ -29,17 +30,13 @@ const TABS = [
         title: 'Overview',
     },
     {
-        key: 'visits' as const,
-        title: 'Visits / Encounters',
-    },
-    {
         key: 'careContexts' as const,
         title: 'Care Contexts',
     },
     {
-        key: 'documents' as const,
-        title: 'Documents',
-    }, 
+        key: 'consent' as const,
+        title: 'Consent',
+    },
     {
         key: 'abdmStatus' as const,
         title: 'ABDM Status',

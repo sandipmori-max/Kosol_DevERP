@@ -69,7 +69,9 @@ const ProfileSection = ({ baseLink, user, onEditPress }: any) => {
 
           <Text style={styles.company}>{user?.companyName || "Company"}</Text>
         </View>
-        <View style={styles.rowCards}>
+      
+      </View>
+  <View style={styles.rowCards}>
           {/* EMAIL */}
           <View
             style={[
@@ -120,8 +122,6 @@ const ProfileSection = ({ baseLink, user, onEditPress }: any) => {
             }]}>{user?.rolename || "-"}</Text>
           </View>
         </View>
-      </View>
-
       <ImageBottomSheetModal
         visible={showModal}
         onClose={() => setShowModal(false)}
@@ -135,25 +135,20 @@ export default ProfileSection;
 
 const styles = StyleSheet.create({
 
-  rowCards: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 10,
-    paddingHorizontal: 12,
+  rowCards: {  
+    paddingHorizontal: 10,
+    marginHorizontal: 10
   },
-
-  infoCard: {
-    width: "32%",
-    backgroundColor: ERP_COLOR_CODE.ERP_f0f0f0,
+  infoCard: { 
+    flexDirection:'row',
+    marginVertical: 4, 
     borderRadius: Platform.OS === 'android' ?  6 : 8,
     padding: Platform.OS === 'android' ?  8 : 10,
     borderWidth: 1,
-    borderColor: "#eee",
-    minHeight: 70,
-    justifyContent: "center",
-    alignContent: "center",
-    alignSelf: "center",
-    alignItems: "center",
+    borderColor: "#eee", 
+    gap: 8,
+    alignContent:'center',
+    alignItems:'center'
   },
 
   cardLabel: {
@@ -165,8 +160,7 @@ const styles = StyleSheet.create({
   cardValue: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#111",
-    marginTop: 10,
+    color: "#111", 
   },
 
   container: {

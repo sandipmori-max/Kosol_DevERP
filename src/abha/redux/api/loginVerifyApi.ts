@@ -32,24 +32,6 @@ export const loginVerifyApi =
           _extraOptions,
           baseQuery
         ) {
-          console.log(
-            "========== LOGIN VERIFY =========="
-          );
-
-          console.log(
-            "Request URL =>",
-            END_POINTS.verifyOtp
-          );
-
-          console.log(
-            "Request Method => POST"
-          );
-
-          console.log(
-            "Request Body =>",
-            JSON.stringify(body, null, 2)
-          );
-
           // MOCK RESPONSE
           if (MOCK_LOGIN_VERIFY) {
             return {
@@ -89,68 +71,19 @@ export const loginVerifyApi =
         },
 
         async onQueryStarted(
-          arg,
+          _arg,
           {
             queryFulfilled,
           }
         ) {
-          console.log(
-            "========== LOGIN VERIFY onQueryStarted =========="
-          );
-
-          console.log(
-            "Request Argument =>",
-            JSON.stringify(arg, null, 2)
-          );
-
           try {
-            const result =
-              await queryFulfilled;
-
-            console.log(
-              "Full Response =>",
-              JSON.stringify(
-                result,
-                null,
-                2
-              )
-            );
-
-            const { data } = result;
-
-            console.log(
-              "Response Data =>9 9 9 9 9 9 9 9 9 ",
-              JSON.stringify(
-                data,
-                null,
-                2
-              )
-            );
-
-            if (
-              data?.authResult ===
-              "success"
-            ) {
-              console.log(
-                "Login Verify Success"
-              );
-
-              // dispatch() if required
-              // store token
-              // store accounts
-            }
+            await queryFulfilled;
           } catch (error: any) {
             showToast(
               "error",
               "Verification Failed",
               getErrorMessage(error)
             );
-
-            console.log(
-              "========== LOGIN VERIFY ERROR =========="
-            );
-
-            console.log(error);
           }
         },
       }),
@@ -169,8 +102,6 @@ export const getLoginVerifyPayload = (
   txnId: string,
   encryptedOtp: string
 ): LoginVerifyPayload => {
-
-  console.log("txnId------", txnId)
   return {
     scope:
       loginType ===

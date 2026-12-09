@@ -50,11 +50,6 @@ export const abhaAddressLoginApi =
             ) {
 
 
-              console.log(
-                "========== MOCK ABHA ADDRESS OTP RESPONSE =========="
-              );
-
-
               return {
 
                 data: {
@@ -94,49 +89,15 @@ export const abhaAddressLoginApi =
 
 
           async onQueryStarted(
-            arg,
+            _arg,
             {
               dispatch,
               queryFulfilled,
             }
           ) {
-
-
-            console.log(
-              "========== ABHA ADDRESS OTP onQueryStarted =========="
-            );
-
-
-            console.log(
-              "Request Argument =>",
-              JSON.stringify(
-                arg,
-                null,
-                2
-              )
-            );
-
-
-
             try {
-
-
               const result =
                 await queryFulfilled;
-
-
-
-              console.log(
-                "Response =>",
-                JSON.stringify(
-                  result,
-                  null,
-                  2
-                )
-              );
-
-
-
               const {
                 data
               } = result;
@@ -153,13 +114,6 @@ export const abhaAddressLoginApi =
                     data.txnId
                   )
                 );
-
-
-                console.log(
-                  "txnId saved =>",
-                  data.txnId
-                );
-
               }
 
 
@@ -171,16 +125,6 @@ export const abhaAddressLoginApi =
                 "error",
                 "ABHA Address OTP Failed",
                 getErrorMessage(error)
-              );
-
-
-              console.log(
-                "========== ABHA ADDRESS OTP ERROR =========="
-              );
-
-
-              console.log(
-                error
               );
 
 

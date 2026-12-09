@@ -56,43 +56,11 @@ export const abhaAddressVerifyApi =
                     ) {
 
 
-                        console.log(
-                            "========== ABHA ADDRESS VERIFY OTP =========="
-                        );
-
-
-                        console.log(
-                            "Request URL =>",
-                            END_POINTS.abhaAddressVerifyOtp
-                        );
-
-
-                        console.log(
-                            "Request Method => POST"
-                        );
-
-
-                        console.log(
-                            "Request Body =>",
-                            JSON.stringify(
-                                body,
-                                null,
-                                2
-                            )
-                        );
-
-
-
                         // MOCK RESPONSE
 
                         if (
                             MOCK_ABHA_ADDRESS_VERIFY_OTP
                         ) {
-
-
-                            console.log(
-                                "========== MOCK ABHA ADDRESS VERIFY RESPONSE =========="
-                            );
 
 
                             return {
@@ -145,52 +113,13 @@ export const abhaAddressVerifyApi =
 
 
                     async onQueryStarted(
-                        arg,
+                        _arg,
                         {
                             queryFulfilled,
                         }
                     ) {
-
-
-                        console.log(
-                            "========== ABHA ADDRESS VERIFY onQueryStarted =========="
-                        );
-
-
-                        console.log(
-                            "Request Argument =>",
-                            JSON.stringify(
-                                arg,
-                                null,
-                                2
-                            )
-                        );
-
-
-
                         try {
-
-
-                            const result =
-                                await queryFulfilled;
-
-
-
-                            console.log(
-                                "========== ABHA VERIFY RESPONSE =========="
-                            );
-
-
-                            console.log(
-                                JSON.stringify(
-                                    result.data,
-                                    null,
-                                    2
-                                )
-                            );
-
-
-
+                            await queryFulfilled;
                         } catch (error: any) {
 
 
@@ -198,16 +127,6 @@ export const abhaAddressVerifyApi =
                                 "error",
                                 "ABHA Address Verify Failed",
                                 getErrorMessage(error)
-                            );
-
-
-                            console.log(
-                                "========== ABHA VERIFY ERROR =========="
-                            );
-
-
-                            console.log(
-                                error
                             );
 
 

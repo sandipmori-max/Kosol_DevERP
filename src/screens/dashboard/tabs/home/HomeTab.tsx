@@ -103,6 +103,7 @@ const HomeScreen = ({ setHideTab, hideTab }: any) => {
   const [alertVisible, setAlertVisible] = useState(true);
   const { reLoading } = useAppSelector((state) => state.reloadApp);
 
+  console.log("controls in HomeScreen", controls);
   const [aiMessage, setAiMessage] = useState("");
   const [visibleAI, setVisibleAI] = useState(false);
   const [showFull, setShowFull] = useState(true);
@@ -1113,26 +1114,25 @@ const HomeScreen = ({ setHideTab, hideTab }: any) => {
           })
         ).unwrap(),
 
-        dispatch(
-          getERPListDataThunk({
-            page: "LeaveBalancePendingMobApp",
-            fromDate,
-            toDate,
-            param: "",
-            branch: "",
-          })
-        ).unwrap(),
+        // dispatch(
+        //   getERPListDataThunk({
+        //     page: "LeaveBalancePendingMobApp",
+        //     fromDate,
+        //     toDate,
+        //     param: "",
+        //     branch: "",
+        //   })
+        // ).unwrap(),
 
-
-        dispatch(
-          getERPListDataThunk({
-            page: "UserShift",
-            fromDate,
-            toDate,
-            param: "",
-            branch: "",
-          })
-        ).unwrap(),
+        // dispatch(
+        //   getERPListDataThunk({
+        //     page: "UserShift",
+        //     fromDate,
+        //     toDate,
+        //     param: "",
+        //     branch: "",
+        //   })
+        // ).unwrap(),
 
         dispatch(getLastPunchInThunk()).unwrap(),
       ]);
@@ -1156,44 +1156,44 @@ const HomeScreen = ({ setHideTab, hideTab }: any) => {
       // -----------------------------
       // Leave Balance
       // -----------------------------
-      if (results[1].status === "fulfilled") {
-        try {
-          const data = parseERPResponse(results[1].value);
-          setListLeaveBalData(data);
-        } catch (err) {
-          console.log("LeaveBalance parsing error:", err);
-          setListLeaveBalData([]);
-        }
-      } else {
-        console.log(
-          "LeaveBalance API failed:",
-          results[1].reason
-        );
+      // if (results[1].status === "fulfilled") {
+      //   try {
+      //     const data = parseERPResponse(results[1].value);
+      //     setListLeaveBalData(data);
+      //   } catch (err) {
+      //     console.log("LeaveBalance parsing error:", err);
+      //     setListLeaveBalData([]);
+      //   }
+      // } else {
+      //   console.log(
+      //     "LeaveBalance API failed:",
+      //     results[1].reason
+      //   );
 
-        setListLeaveBalData([]);
-      }
+      //   setListLeaveBalData([]);
+      // }
 
       // -----------------------------
       // Shift Data 
       // -----------------------------
-      if (results[2].status === "fulfilled") {
-        try {
-          const data = parseERPResponse(results[2].value);
-          console.log("datadatadata--   -", data)
+      // if (results[2].status === "fulfilled") {
+      //   try {
+      //     const data = parseERPResponse(results[2].value);
+      //     console.log("datadatadata--   -", data)
 
-          setListShiftData(data);
-        } catch (err) {
-          console.log("LeaveBalance parsing error:", err);
-          setListShiftData([]);
-        }
-      } else {
-        console.log(
-          "Shift API failed:",
-          results[2].reason
-        );
+      //     setListShiftData(data);
+      //   } catch (err) {
+      //     console.log("LeaveBalance parsing error:", err);
+      //     setListShiftData([]);
+      //   }
+      // } else {
+      //   console.log(
+      //     "Shift API failed:",
+      //     results[2].reason
+      //   );
 
-        setListLeaveBalData([]);
-      }
+      //   setListLeaveBalData([]);
+      // }
 
 
       // -----------------------------
@@ -1479,7 +1479,7 @@ const HomeScreen = ({ setHideTab, hideTab }: any) => {
                   >
                     {controls
                       .filter(
-                        (x) => x.ctltype !== "DATE" && x.field !== "userid",
+                        (x) => x.ctltype !== "DATE" && x.field !== "userid" && x.field !== "getrefresh",
                       )
                       .map((item, index) => (
                         <>
@@ -2460,7 +2460,7 @@ const HomeScreen = ({ setHideTab, hideTab }: any) => {
                 }}
               >
                 {controls
-                  .filter((x) => x.ctltype !== "DATE" && x.field !== "userid")
+                  .filter((x) => x.ctltype !== "DATE" && x.field !== "userid" && x.field != "getrefresh")
                   .map((item, index) => (
                     <>
                       <View style={{ width: "49.5%" }}>

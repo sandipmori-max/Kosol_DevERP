@@ -30,7 +30,7 @@ import { ERP_GIF } from "../../../assets";
 import { updateAppMenuList } from "../../../store/slices/auth/authSlice";
 import { requestAndroidPermission, requestNotificationPermission } from "../../../utils/helpers";
 import MaterialIcons from "@react-native-vector-icons/material-icons";
- 
+
 const LoginScreen = ({ navigation, route }: any) => {
   const { t } = useTranslations();
   const dispatch = useAppDispatch();
@@ -150,7 +150,7 @@ const LoginScreen = ({ navigation, route }: any) => {
 
   const renderLoginForm = () => (
     <>
- <LoginForm
+      <LoginForm
           deviceId={deviceId}
           isAddingAccount={isAddingAccount}
           isLoading={isLoading}
@@ -158,113 +158,110 @@ const LoginScreen = ({ navigation, route }: any) => {
           showAlert={showAlert}
         />
 
-{/* <View
-  style={{
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 16,
-    marginBottom: 20,
-  }}>
-  {(['password', 'phone'] as const).map(mode => {
-    const isActive = loginMode === mode;
-    const activeColor = ERP_COLOR_CODE.ERP_APP_COLOR;
-
-    return (
-      <TouchableOpacity
-        key={mode}
-        activeOpacity={0.85}
-        onPress={() => setLoginMode(mode)}
+      {/* <View
         style={{
-          width: 130,
-          height: 110,
-          borderRadius: 8,
-          alignItems: 'center',
+          flexDirection: 'row',
           justifyContent: 'center',
-          backgroundColor: isActive ? '#EEF4FF' : '#f5f3f3',
-          borderWidth: 1,
-          borderColor: isActive ? activeColor : '#E5E7EB',
-        
+          alignItems: 'center',
+          gap: 16,
+          marginBottom: 20,
         }}>
-        <View
-          style={{
-            width: 38,
-            height: 38,
-            borderRadius: 4,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: isActive ? activeColor : '#F3F4F6',
-          }}>
-          <MaterialIcons
-            name={mode === 'phone' ? 'smartphone' : 'lock-outline'}
-            size={25}
-            color={isActive ? '#FFFFFF' : '#6B7280'}
+        {(['password', 'phone'] as const).map(mode => {
+          const isActive = loginMode === mode;
+          const activeColor = ERP_COLOR_CODE.ERP_APP_COLOR;
+
+          return (
+            <TouchableOpacity
+              key={mode}
+              activeOpacity={0.85}
+              onPress={() => setLoginMode(mode)}
+              style={{
+                width: 130,
+                height: 110,
+                borderRadius: 8,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: isActive ? '#EEF4FF' : '#f5f3f3',
+                borderWidth: 1,
+                borderColor: isActive ? activeColor : '#E5E7EB',
+
+              }}>
+              <View
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 4,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: isActive ? activeColor : '#F3F4F6',
+                }}>
+                <MaterialIcons
+                  name={mode === 'phone' ? 'smartphone' : 'lock-outline'}
+                  size={25}
+                  color={isActive ? '#FFFFFF' : '#6B7280'}
+                />
+              </View>
+
+              <Text
+                style={{
+                  marginTop: 9,
+                  fontSize: 12,
+                  fontWeight: isActive ? '700' : '600',
+                  color: isActive ? activeColor : '#6B7280',
+                  textAlign: 'center',
+                }}>
+                {t(
+                  mode === 'phone'
+                    ? 'auth.phoneLogin'
+                    : 'auth.passwordLogin',
+                )}
+              </Text>
+
+              {isActive && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 7,
+                    right: 7,
+                    width: 17,
+                    height: 17,
+                    borderRadius: 5,
+                    backgroundColor: activeColor,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <MaterialIcons
+                    name="check"
+                    size={12}
+                    color="#FFFFFF"
+                  />
+                </View>
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <View style={{
+        height: 350
+      }}>
+        {loginMode === "phone" ? (
+          <LoginWithPhone
+            deviceId={deviceId}
+            isAddingAccount={isAddingAccount}
+            isLoading={isLoading}
+            onLoginSuccess={handlePersistAfterLogin}
+            showAlert={showAlert}
           />
-        </View>
-
-        <Text
-          style={{
-            marginTop: 9,
-            fontSize: 12,
-            fontWeight: isActive ? '700' : '600',
-            color: isActive ? activeColor : '#6B7280',
-            textAlign: 'center',
-          }}>
-          {t(
-            mode === 'phone'
-              ? 'auth.phoneLogin'
-              : 'auth.passwordLogin',
-          )}
-        </Text>
-
-        {isActive && (
-          <View
-            style={{
-              position: 'absolute',
-              top: 7,
-              right: 7,
-              width: 17,
-              height: 17,
-              borderRadius: 5,
-              backgroundColor: activeColor,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}>
-            <MaterialIcons
-              name="check"
-              size={12}
-              color="#FFFFFF"
-            />
-          </View>
+        ) : (
+          <LoginForm
+            deviceId={deviceId}
+            isAddingAccount={isAddingAccount}
+            isLoading={isLoading}
+            onLoginSuccess={handlePersistAfterLogin}
+            showAlert={showAlert}
+          />
         )}
-      </TouchableOpacity>
-    );
-  })}
-</View>
-
-
-
-     <View style={{
-      height : 350
-     }}>
-       {loginMode === "phone" ? (
-        <LoginWithPhone
-          deviceId={deviceId}
-          isAddingAccount={isAddingAccount}
-          isLoading={isLoading}
-          onLoginSuccess={handlePersistAfterLogin}
-          showAlert={showAlert}
-        />
-      ) : (
-        <LoginForm
-          deviceId={deviceId}
-          isAddingAccount={isAddingAccount}
-          isLoading={isLoading}
-          onLoginSuccess={handlePersistAfterLogin}
-          showAlert={showAlert}
-        />
-      )}
-     </View> */}
+      </View> */}
     </>
   );
 

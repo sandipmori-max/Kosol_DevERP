@@ -23,19 +23,14 @@ export const abhaProfileApi =
                         baseQuery
                     ) {
 
-                        console.log(
-                            "========== ABHA PROFILE =========="
-                        );
-
-                        console.log(
-                            "Request URL =>",
-                            END_POINTS.profileByToken
-                        );
-
-                        console.log(
-                            "X-token =>",
-                            params.json_web_token
-                        );
+                        if (!params.json_web_token) {
+                            return {
+                                error: {
+                                    status: "CUSTOM_ERROR",
+                                    error: "ABHA profile token is missing. Verify the OTP again.",
+                                },
+                            };
+                        }
 
 
                         if (MOCK_ABHA_PROFILE) {
@@ -91,30 +86,13 @@ export const abhaProfileApi =
 
 
                     async onQueryStarted(
-                        arg,
+                        _arg,
                         {
                             queryFulfilled
                         }
                     ) {
-
-                        console.log(
-                            "========== ABHA PROFILE START =========="
-                        );
-
                         try {
-
-                            const result =
-                                await queryFulfilled;
-
-                            console.log(
-                                "ABHA PROFILE RESPONSE =>",
-                                JSON.stringify(
-                                    result.data,
-                                    null,
-                                    2
-                                )
-                            );
-
+                            await queryFulfilled;
                         } catch (error: any) {
 
                             showToast(
@@ -123,7 +101,6 @@ export const abhaProfileApi =
                                 getErrorMessage(error)
                             );
 
-                            console.log(error);
                         }
                     }
 

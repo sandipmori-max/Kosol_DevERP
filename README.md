@@ -2,7 +2,6 @@
 ////// Command PhaseScriptExecution failed with a nonzero exit code
 npx react-native codegen
 
-
 // Multiple build creation with different Name + icon + package name
 
 // --- android build ----

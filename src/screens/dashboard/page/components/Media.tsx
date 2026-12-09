@@ -33,6 +33,21 @@ import { useNavigation } from "@react-navigation/native";
 import DeviceInfo from "react-native-device-info";
 import { downloadAndShare } from "../../../../utils/helpers";
 
+const getCaptureRotation = (orientation?: string) => {
+  if (Platform.OS !== "ios") return 0;
+
+  switch (orientation) {
+    case "landscape-right":
+      return 90;
+    case "portrait-upside-down":
+      return 180;
+    case "landscape-left":
+      return 270;
+    default:
+      return 0;
+  }
+};
+
 const Media = ({
   isValidate,
   item,
@@ -167,7 +182,8 @@ const Media = ({
               setAlertVisible(false);
               pendingCameraAction.current = false;
               navigation.navigate("FaceCameraScreen", {
-                onCapture: async (photoPath) => {
+                isMediaCapture: true,
+                onCapture: async (photoPath, photoOrientation) => {
                   setTimeout(async () => {
                     try {
                       console.log("========== CAMERA START ==========");
@@ -184,6 +200,7 @@ const Media = ({
 
                       let finalUri = originalUri;
                       let finalBase64 = "";
+                      const rotation = getCaptureRotation(photoOrientation);
 
                       // ⚡ STEP 1: COMPRESS IMAGE
                       console.log("Compressing Image...");
@@ -197,7 +214,7 @@ const Media = ({
                           800,
                           "JPEG",
                           70,
-                          0,
+                          rotation,
                         );
                       } catch (err) {
                         console.log("⚠️ Primary compression failed, fallback...");
@@ -208,7 +225,7 @@ const Media = ({
                           600,
                           "JPEG",
                           50,
-                          0,
+                          rotation,
                         );
                       }
 
@@ -301,7 +318,8 @@ const Media = ({
               }
 
               navigation.navigate("FaceCameraScreen", {
-                onCapture: async (photoPath) => {
+                isMediaCapture: true,
+                onCapture: async (photoPath, photoOrientation) => {
                   setTimeout(async () => {
                     try {
                       console.log("========== CAMERA START ==========");
@@ -321,6 +339,7 @@ const Media = ({
 
                       let finalUri = originalUri;
                       let finalBase64 = "";
+                      const rotation = getCaptureRotation(photoOrientation);
 
                       // ⚡ STEP 1: COMPRESS IMAGE
                       console.log("Compressing Image...");
@@ -334,7 +353,7 @@ const Media = ({
                           800,
                           "JPEG",
                           70,
-                          0,
+                          rotation,
                         );
                       } catch (err) {
                         console.log("⚠️ Primary compression failed, fallback...");
@@ -345,7 +364,7 @@ const Media = ({
                           600,
                           "JPEG",
                           50,
-                          0,
+                          rotation,
                         );
                       }
 
@@ -480,7 +499,8 @@ const Media = ({
               }
 
               navigation.navigate("FaceCameraScreen", {
-                onCapture: async (photoPath) => {
+                isMediaCapture: true,
+                onCapture: async (photoPath, photoOrientation) => {
                   setTimeout(async () => {
                     try {
                       console.log("========== CAMERA START ==========");
@@ -500,6 +520,7 @@ const Media = ({
 
                       let finalUri = originalUri;
                       let finalBase64 = "";
+                      const rotation = getCaptureRotation(photoOrientation);
 
                       // ⚡ STEP 1: COMPRESS IMAGE
                       console.log("Compressing Image...");
@@ -513,7 +534,7 @@ const Media = ({
                           800,
                           "JPEG",
                           70,
-                          0,
+                          rotation,
                         );
                       } catch (err) {
                         console.log("⚠️ Primary compression failed, fallback...");
@@ -524,7 +545,7 @@ const Media = ({
                           600,
                           "JPEG",
                           50,
-                          0,
+                          rotation,
                         );
                       }
 

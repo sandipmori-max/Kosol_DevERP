@@ -178,7 +178,7 @@ const FilePickerRow = ({
 
       const extensiona = getFileExtension(file?.type);
 
-      const attachment = `${item.field}.${extensiona}; data:${file.type};base64,${fileBase64}`;
+      const attachment = `${item.field}.${extensiona};data:${file.type};base64,${fileBase64}`;
 
       console.log("Attachment Data:+++++--- ", attachment);
 
@@ -344,7 +344,7 @@ const FilePickerRow = ({
       )}
 
       {/* Selected File List */}
-      {selectedFiles?.map((file, index) => (
+      {selectedFiles.map((file, index) => (
         <View key={index} style={styles.fileItem}>
           <View style={styles.fileLeft}>
             <View style={styles.iconBox}>
